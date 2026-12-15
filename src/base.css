@@ -1,0 +1,50 @@
+:root {
+  font: 14px/1.5 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  /* Aswaveby light palette; values follow the brand color spec. */
+  --ink: #05206c;
+  --muted: #5d6b79;
+  --line: #e0e7ee;
+  --line-strong: #a1acb9;
+  --control-border: #788593;
+  --brand: #0067ce;
+  --brand-hover: #0451b0;
+  --brand-soft: #dbf0ff;
+  --brand-soft-hover: #bce2ff;
+  --wave: #05c9f9;
+  --focus: #007ae9;
+  --panel: #f8fafd;
+  --desk: #eef8ff;
+  --sunken: #f0f4f8;
+  --hover: #e8edf3;
+  --warning: #8a5619;
+  --warning-soft: #fff0d7;
+  color: var(--ink);
+  background: var(--desk);
+  accent-color: var(--brand);
+  caret-color: var(--brand);
+  scrollbar-color: var(--line-strong) transparent;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, h2, p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 7px;
+  padding: 7px 10px;
+  background: transparent;
+  cursor: pointer;
+}
+button:enabled:hover { background: var(--hover); }
+button:enabled:active { background: var(--brand-soft); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary, button[aria-pressed="true"] { background: var(--brand); color: white; }
+button.primary:enabled:hover, button[aria-pressed="true"]:enabled:hover { background: var(--brand-hover); }
+svg { flex: none; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+::selection { color: var(--ink); background: var(--brand-soft-hover); }

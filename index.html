@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; font-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: ws://localhost:4173; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>Tidesnip · PDF 摘录</title>
+    <link rel="icon" type="image/svg+xml" href="/src/logo.svg">
+    <link rel="stylesheet" href="/src/base.css">
+    <link rel="stylesheet" href="/src/workspace.css">
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="folder" viewBox="0 0 24 24"><path d="M3 17V5h7l2 3h8v3M3 19l2-8h17l-2 8z"/></symbol>
+      <symbol id="crop" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5M8 12h8m-4-4v8"/></symbol>
+      <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+      <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="glass" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></symbol>
+      <symbol id="sheet" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4"/></symbol>
+    </svg>
+    <aside aria-label="摘录栏">
+      <header class="brand">
+        <img src="/src/logo.svg" width="30" height="30" alt="">Tidesnip
+      </header>
+      <div class="list-title">
+        <h2>摘录 <span id="count">0</span></h2>
+        <button id="undo" title="撤销上一步 (Ctrl+Z)" hidden>
+          <svg class="icon" viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M3 11h10a7 7 0 0 1 7 7"/></svg>撤销
+        </button>
+      </div>
+      <p id="empty-list">打开 PDF 后，按 <kbd>S</kbd> 框选原文<br>摘录会按顺序出现在这里</p>
+      <div id="cards" role="list"></div>
+      <section id="selection" aria-label="批量操作" hidden>
+        <div><strong id="chosen"></strong><button id="remove" title="删除所选摘录 (Delete)" aria-keyshortcuts="Delete">删除</button><button id="clear">取消选择</button></div>
+        <div>
+          <button id="copy" class="primary"><svg class="icon" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v13h1"/></svg>复制长图</button>
+          <button id="export" title="导出所选 Markdown 和原图 ZIP"><svg class="icon"><use href="#save"/></svg>导出所选</button>
+        </div>
+      </section>
+      <footer><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></svg>摘录保存在本机浏览器</footer>
+    </aside>
+    <main>
+      <header class="toolbar">
+        <h1 id="book"><svg class="icon"><use href="#sheet"/></svg><span id="filename">阅读区</span></h1>
+        <div id="controls" hidden>
+          <button id="prev" aria-label="上一页" title="上一页"><svg class="icon" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+          <input id="page" inputmode="numeric" aria-label="跳到 PDF 页码" autocomplete="off" value="1">
+          <span id="pages"></span>
+          <button id="next" aria-label="下一页" title="下一页"><svg class="icon" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+          <span class="divider"></span>
+          <button id="minus" aria-label="缩小" title="缩小"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+          <button id="zoom" title="恢复到 100%">100%</button>
+          <button id="plus" aria-label="放大" title="放大"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></svg></button>
+          <span class="divider"></span>
+          <button id="snip" aria-pressed="false" aria-keyshortcuts="S" title="连续框选 (S)，按 Esc 退出"><svg class="icon"><use href="#crop"/></svg>框选<kbd>S</kbd></button>
+        </div>
+        <div id="files" hidden>
+          <button id="all" title="导出本书全部摘录为 Markdown 和图片 ZIP" aria-label="导出本书摘录"><svg class="icon"><use href="#save"/></svg><span>导出本书</span></button>
+          <button id="replace" title="打开另一份 PDF" aria-label="换文件"><svg class="icon"><use href="#folder"/></svg><span>换文件</span></button>
+          <button id="close" title="关闭文档" aria-label="关闭文档"><svg class="icon"><use href="#cross"/></svg></button>
+        </div>
+      </header>
+      <div id="return" hidden><span></span><button id="locate">选择原件</button><button id="cancel">取消回跳</button></div>
+      <section id="welcome">
+        <div class="drop">
+          <svg class="paper" viewBox="0 0 104 96" aria-hidden="true">
+            <g stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+              <rect x="23" y="18" width="52" height="66" rx="5" transform="rotate(-11 49 51)" fill="#dbf0ff" stroke="#8ecbff"/>
+              <path d="M36 10h33l15 15v49a5 5 0 0 1-5 5H36a5 5 0 0 1-5-5V15a5 5 0 0 1 5-5Z" fill="white" stroke="#05206c"/>
+              <path d="M69 11v14h14M42 29h14M42 37h29M42 45h21" stroke="#a1acb9" fill="none"/>
+              <path d="M44 53h47v17H44Z" fill="#d9f6ff" stroke="#0067ce" stroke-dasharray="4 4"/>
+              <path d="m79 62 5 19 4-7 8-3z" fill="#05206c" stroke="#05206c"/>
+            </g>
+          </svg>
+          <h2>拖入 PDF 开始阅读</h2>
+          <p>框选多处内容，带着页码一次贴走</p>
+          <button id="open" class="primary"><svg class="icon"><use href="#folder"/></svg>选择 PDF 文件</button>
+        </div>
+      </section>
+      <div id="reader" tabindex="0" aria-label="PDF 原文" hidden></div>
+      <div id="status" role="status" hidden><span></span><button id="action" hidden></button><button id="dismiss" aria-label="关闭提示"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <input type="file" id="file" accept=".pdf,application/pdf" hidden>
+    </main>
+    <div id="drop-hint" hidden>松手打开 PDF</div>
+    <template id="card">
+      <article role="listitem">
+        <div class="source">
+          <label title="勾选加入长图；按住 Shift 连选，或按住鼠标拉框多选"><input type="checkbox"><b></b></label>
+          <button class="jump"><span></span><strong></strong></button>
+          <button class="preview" title="查看清晰原图" aria-label="查看清晰原图"><svg class="icon"><use href="#glass"/></svg></button>
+        </div>
+        <button class="thumb" title="回到原文"><img alt=""><span></span></button>
+        <div class="failed" hidden>未保存<button class="retry">重试</button><button class="download">下载原图</button></div>
+      </article>
+    </template>
+    <dialog id="preview">
+      <div><strong></strong><button id="save-image">下载原图</button><button id="hide-image" aria-label="关闭预览"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <img alt="清晰摘录">
+    </dialog>
+  </body>
+</html>

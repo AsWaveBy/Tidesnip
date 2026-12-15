@@ -1,0 +1,43 @@
+.pdf-stage {
+  position: relative;
+  min-width: 100%;
+  user-select: none;
+  overflow-anchor: none;
+}
+.pdf-page {
+  position: absolute;
+  inset-inline: 0;
+  margin-inline: auto;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: white;
+  box-shadow: 0 1px 3px #05206c24, 0 5px 18px #05206c0a;
+}
+.pdf-page canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.pdf-stage.is-capturing .pdf-page.ready {
+  cursor: crosshair;
+  touch-action: none;
+}
+.pdf-selection, .pdf-highlight {
+  position: absolute;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  /* The white inner ring keeps the frame visible on dark or blue slides. */
+  box-shadow: inset 0 0 0 2px var(--brand), inset 0 0 0 3px white;
+}
+.pdf-highlight {
+  background: color-mix(in srgb, var(--wave) 30%, transparent);
+  animation: pdf-fade 2s ease-out forwards;
+}
+@keyframes pdf-fade {
+  0%, 65% { opacity: 1; }
+  100% { opacity: 0; }
+}
