@@ -27,6 +27,9 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* i18n.ts reveals the page once the interface language is set; show it anyway if scripts fail. */
+html:not([data-i18n-ready]) body { visibility: hidden; animation: i18n-reveal 0s 3s forwards; }
+@keyframes i18n-reveal { to { visibility: visible; } }
 body, h1, h2, p { margin: 0; }
 button, input { font: inherit; color: inherit; }
 button {

@@ -1,3 +1,4 @@
+import { messages, onLang } from './i18n' // First: sets the interface language before anything renders.
 import type { Clip, Reader, Source } from './contracts'
 import { openLibrary } from './library'
 import { copyLongImage, download, exportZip } from './output'
@@ -11,8 +12,62 @@ const tools = el<HTMLDialogElement>('library-tools')
 const picker = el<HTMLInputElement>('file')
 const pageBox = el<HTMLInputElement>('page')
 const sampleFiles = new WeakMap<File, Sample>()
-const fetchingSampleNotice = '正在取回示例 PDF…'
-const sampleFetchError = '无法取回示例 PDF，请检查网络后重试'
+const fetchingNoticeTag = 'fetching-sample'
+const text = messages({
+  fetchingSample: '正在取回示例 PDF…',
+  sampleFetchError: '无法取回示例 PDF，请检查网络后重试',
+  readImageFailed: '无法读取原图，请检查本地存储',
+  noReadPermission: '没有获得读取权限，可点「选择原件」或拖入原文件',
+  originalNotFound: '没找到原文件，可能已移动或改名，请手动拖入',
+  originalReadFailed: '无法读取原文件，请手动拖入',
+  changingBook: '正在切换文件，请稍候',
+  exportPptFirst: '请先在 PowerPoint 中导出 PDF，再拖入这里',
+  choosePdf: '请选择 PDF 文件',
+  openingPdf: '正在打开 PDF…',
+  closingBook: '正在关闭文档…',
+  sourceMismatch: '与摘录来源不符，请拖入原文件，或取消回跳再换书',
+  sourceAmbiguous: '无法唯一匹配摘录来源，请检查原文件',
+  openFileFailed: '无法打开文件，请重试',
+  selectionCancelled: '已取消选择，原有摘录仍在',
+  onePdfAtATime: '一次只能打开一份 PDF',
+  pickedReadFailed: '无法读取所选文件，请重试或拖入',
+  invalidPage: (max: number) => `请输入 1 到 ${max} 之间的页码`,
+  removed: (count: number) => `已删除 ${count} 张`,
+  undo: '撤销',
+  undoTitleMac: '撤销上一步 (⌘Z)',
+  clipboardFailed: '剪贴板写入失败，可下载同一张长图',
+  downloadPng: '下载 PNG',
+  copied: (count: number) => `已复制 ${count} 张摘录，可一次粘贴`,
+  exportedZip: (count: number) => `已生成 ZIP，含 Markdown 和 ${count} 张原图`,
+  exportFailed: '输出失败，请减少勾选数量后重试',
+}, {
+  fetchingSample: 'Loading sample PDF…',
+  sampleFetchError: 'Could not load the sample PDF. Check your connection and try again.',
+  readImageFailed: 'Could not read the full image. Check local storage.',
+  noReadPermission: 'Read access was not granted. Click "Choose original" or drag the file in.',
+  originalNotFound: 'Original file not found. It may have been moved or renamed. Drag it in manually.',
+  originalReadFailed: 'Could not read the original file. Drag it in manually.',
+  changingBook: 'Switching files, please wait.',
+  exportPptFirst: 'Export as PDF from PowerPoint first, then drag it here.',
+  choosePdf: 'Choose a PDF file.',
+  openingPdf: 'Opening PDF…',
+  closingBook: 'Closing PDF…',
+  sourceMismatch: 'This file does not match the snip\'s source. Drag the original file in, or click Cancel to open another PDF.',
+  sourceAmbiguous: 'Could not uniquely match the snip\'s source. Check the original file.',
+  openFileFailed: 'Could not open the file. Please try again.',
+  selectionCancelled: 'Selection cancelled. Your existing snips are still here.',
+  onePdfAtATime: 'Only one PDF can be opened at a time.',
+  pickedReadFailed: 'Could not read the selected file. Try again or drag it in.',
+  invalidPage: (max: number) => `Enter a page number between 1 and ${max}.`,
+  removed: (count: number) => count === 1 ? 'Deleted 1 snip' : `Deleted ${count} snips`,
+  undo: 'Undo',
+  undoTitleMac: 'Undo last action (⌘Z)',
+  clipboardFailed: 'Clipboard write failed. Download the same long image instead.',
+  downloadPng: 'Download PNG',
+  copied: (count: number) => count === 1 ? 'Copied 1 snip. Ready to paste.' : `Copied ${count} snips. Ready to paste.`,
+  exportedZip: (count: number) => count === 1 ? 'ZIP ready with Markdown and 1 full image.' : `ZIP ready with Markdown and ${count} full images.`,
+  exportFailed: 'Export failed. Select fewer snips and try again.',
+})
 let book: { reader: Reader; source: Source; sample?: Sample } | undefined
 let target: Clip | undefined
 let reopening = 0
@@ -26,7 +81,7 @@ let editingPage = false
 let zoom = 100
 
 const library = await openLibrary(update, notice)
-startOffline(libraryTools(library, {
+const offlineUI = libraryTools(library, {
   busy: () => changing || exporting,
   hasBook: () => !!book,
   async backup() {
@@ -43,7 +98,8 @@ startOffline(libraryTools(library, {
     notice()
     return data.clips.length
   },
-}))
+})
+startOffline(offlineUI)
 const renderCards = cardList(library, {
   jump(clip) {
     if (changing) return
@@ -73,7 +129,7 @@ const renderCards = cardList(library, {
   async save(clip, png) {
     try {
       download(png ?? await library.read(clip.id, 'png'), `${clip.source.code}-p${clip.page}-${clip.order}.png`)
-    } catch { notice('无法读取原图，请检查本地存储') }
+    } catch { notice(text().readImageFailed) }
   },
 })
 
@@ -100,16 +156,16 @@ async function reopen(clip: Clip, handle: FileSystemFileHandle) {
       if (target === clip) setTarget(clip)
       return
     }
-    reason = '没有获得读取权限，可点「选择原件」或拖入原文件'
+    reason = text().noReadPermission
   } catch (cause) {
     const name = cause instanceof DOMException ? cause.name : ''
     if (name === 'NotFoundError') {
       library.forget(clip.source.id)
-      reason = '没找到原文件，可能已移动或改名，请手动拖入'
+      reason = text().originalNotFound
     } else if (name === 'NotAllowedError' || name === 'SecurityError') {
-      reason = '没有获得读取权限，可点「选择原件」或拖入原文件'
+      reason = text().noReadPermission
     } else {
-      reason = '无法读取原文件，请手动拖入'
+      reason = text().originalReadFailed
     }
   }
   if (stale()) return
@@ -117,11 +173,17 @@ async function reopen(clip: Clip, handle: FileSystemFileHandle) {
   notice(reason)
 }
 
+function showFetchNotice(ticket: number) {
+  fetchingNoticeTicket = ticket
+  notice(text().fetchingSample, undefined, true)
+  el<HTMLElement>('status').dataset.tag = fetchingNoticeTag
+}
+
 function clearFetchNotice(ticket?: number) {
   if (!fetchingNoticeTicket || (ticket !== undefined && fetchingNoticeTicket !== ticket)) return
   fetchingNoticeTicket = 0
   const status = el<HTMLElement>('status')
-  if (!status.hidden && status.querySelector('span')?.textContent === fetchingSampleNotice) notice()
+  if (!status.hidden && status.dataset.tag === fetchingNoticeTag) notice()
 }
 
 async function reopenSample(clip: Clip, sample: Sample) {
@@ -133,8 +195,7 @@ async function reopenSample(clip: Clip, sample: Sample) {
   let file: File
   const slow = window.setTimeout(() => {
     if (stale()) return
-    fetchingNoticeTicket = ticket
-    notice(fetchingSampleNotice, undefined, true)
+    showFetchNotice(ticket)
   }, 400)
   try {
     file = await fetchSample(sample)
@@ -142,7 +203,7 @@ async function reopenSample(clip: Clip, sample: Sample) {
     if (stale()) return clearFetchNotice(ticket)
     fetchingNoticeTicket = 0
     setTarget(clip)
-    notice(sampleFetchError)
+    notice(text().sampleFetchError)
     return
   } finally {
     window.clearTimeout(slow)
@@ -166,14 +227,13 @@ async function openSample(sample: Sample) {
   let file: File
   const slow = window.setTimeout(() => {
     if (tools.open) return
-    fetchingNoticeTicket = ticket
-    notice(fetchingSampleNotice, undefined, true)
+    showFetchNotice(ticket)
   }, 400)
   try {
     file = await fetchSample(sample)
   } catch {
     fetchingNoticeTicket = 0
-    notice(sampleFetchError)
+    notice(text().sampleFetchError)
     return
   } finally {
     window.clearTimeout(slow)
@@ -206,6 +266,7 @@ function update() {
   renderCards(book?.source)
   el('export').disabled = el('copy').disabled = exporting || !library.selected.length
   el('all').disabled ||= exporting
+  offlineUI.refresh()
 }
 update()
 
@@ -238,17 +299,17 @@ type PendingHandle = FileSystemFileHandle | Promise<FileSystemFileHandle | undef
 
 async function changeBook(file?: File, handle?: PendingHandle) {
   if (tools.open) return
-  if (changing) return notice('正在切换文件，请稍候')
-  if (file && /\.pptx?$/i.test(file.name)) return notice('请先在 PowerPoint 中导出 PDF，再拖入这里')
+  if (changing) return notice(text().changingBook)
+  if (file && /\.pptx?$/i.test(file.name)) return notice(text().exportPptFirst)
   if (file && !/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
-    return notice('请选择 PDF 文件')
+    return notice(text().choosePdf)
   }
   ++reopening
   clearFetchNotice()
   changing = true
   book?.reader.setCapture(false)
   let candidate: Reader | undefined
-  const slow = window.setTimeout(() => notice(file ? '正在打开 PDF…' : '正在关闭文档…', undefined, true), 400)
+  const slow = window.setTimeout(() => notice(file ? text().openingPdf : text().closingBook, undefined, true), 400)
   // Load the reader while pending clips finish saving.
   const loading = file && loadReader()
   loading?.catch(() => {})
@@ -274,10 +335,10 @@ async function changeBook(file?: File, handle?: PendingHandle) {
     const { fingerprint, size, pages } = reader.identity
     const wanted = target?.source
     if (wanted && (wanted.fingerprint !== fingerprint || wanted.size !== size || wanted.pages !== pages)) {
-      throw new Error('与摘录来源不符，请拖入原文件，或取消回跳再换书')
+      throw new Error(text().sourceMismatch)
     }
     const source = library.sourceFor(reader.identity)
-    if (wanted && wanted.id !== source.id) throw new Error('无法唯一匹配摘录来源，请检查原文件')
+    if (wanted && wanted.id !== source.id) throw new Error(text().sourceAmbiguous)
     const located = await handle
     await book?.reader.destroy()
     const sample = sampleFiles.get(file)
@@ -293,7 +354,7 @@ async function changeBook(file?: File, handle?: PendingHandle) {
     notice()
   } catch (cause) {
     if (candidate) await candidate.destroy().catch(() => {})
-    notice(cause instanceof Error ? cause.message : '无法打开文件，请重试')
+    notice(cause instanceof Error ? cause.message : text().openFileFailed)
   } finally {
     window.clearTimeout(slow)
     changing = false
@@ -302,8 +363,8 @@ async function changeBook(file?: File, handle?: PendingHandle) {
 }
 
 function choose(files: FileList | null, handle?: PendingHandle) {
-  if (!files?.length) return notice('已取消选择，原有摘录仍在')
-  if (files.length !== 1) return notice('一次只能打开一份 PDF')
+  if (!files?.length) return notice(text().selectionCancelled)
+  if (files.length !== 1) return notice(text().onePdfAtATime)
   void changeBook(files[0], handle)
 }
 picker.onchange = () => {
@@ -331,7 +392,7 @@ async function pick() {
   try {
     file = await handle.getFile()
   } catch {
-    return notice('无法读取所选文件，请重试或拖入')
+    return notice(text().pickedReadFailed)
   }
   void changeBook(file, handle)
 }
@@ -395,7 +456,7 @@ pageBox.onblur = () => {
   const n = Number(pageBox.value)
   if (!book || !Number.isInteger(n) || n < 1 || n > book.source.pages) {
     pageBox.value = String(page)
-    if (book) notice(`请输入 1 到 ${book.source.pages} 之间的页码`)
+    if (book) notice(text().invalidPage(book.source.pages))
   } else {
     pageBox.value = String(n)
     if (n !== page) book.reader.goTo(n)
@@ -405,7 +466,7 @@ pageBox.onblur = () => {
 // The status button restores only its own deletion, even after later captures.
 function remove() {
   const removal = library.removeSelected()
-  if (removal) notice(`已删除 ${removal.count} 张`, { label: '撤销', run: removal.restore })
+  if (removal) notice(text().removed(removal.count), { label: text().undo, run: removal.restore })
 }
 
 function undo() {
@@ -418,7 +479,12 @@ el('snip').onclick = () => captureMode(!capturing)
 el('undo').onclick = undo
 el('remove').onclick = remove
 el('clear').onclick = () => library.clearSelection()
-if (/Mac/.test(navigator.platform)) el('undo').title = '撤销上一步 (⌘Z)'
+const isMac = /Mac/.test(navigator.platform)
+function syncUndoTitle() {
+  if (isMac) el('undo').title = text().undoTitleMac
+}
+syncUndoTitle()
+onLang(syncUndoTitle)
 document.addEventListener('keydown', event => {
   if (event.isComposing || event.altKey || event.defaultPrevented || tools.open ||
     el<HTMLDialogElement>('preview').open ||
@@ -446,16 +512,16 @@ async function output(kind: 'copy' | 'export' | 'all') {
     if (kind === 'copy') {
       const png = await copyLongImage(clips, library.read)
       if (png) {
-        notice('剪贴板写入失败，可下载同一张长图', {
-          label: '下载 PNG', run: () => download(png, 'Tidesnip.png'),
+        notice(text().clipboardFailed, {
+          label: text().downloadPng, run: () => download(png, 'Tidesnip.png'),
         })
-      } else notice(`已复制 ${clips.length} 张摘录，可一次粘贴`)
+      } else notice(text().copied(clips.length))
     } else {
       await exportZip(clips, library.read)
-      notice(`已生成 ZIP，含 Markdown 和 ${clips.length} 张原图`)
+      notice(text().exportedZip(clips.length))
     }
   } catch (cause) {
-    notice(cause instanceof Error ? cause.message : '输出失败，请减少勾选数量后重试')
+    notice(cause instanceof Error ? cause.message : text().exportFailed)
   } finally {
     exporting = false
     update()

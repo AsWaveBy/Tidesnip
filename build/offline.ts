@@ -49,7 +49,7 @@ async function writeManifest(outDir: string) {
     icons.push({ src: `/${name}`, sizes: `${size}x${size}`, type: 'image/svg+xml' })
   }
   await writeFile(join(outDir, 'manifest.webmanifest'), JSON.stringify({
-    id: '/', name: 'Tidesnip · PDF 摘录', short_name: 'Tidesnip', lang: 'zh-CN',
+    id: '/', name: 'Tidesnip', short_name: 'Tidesnip',
     start_url: '/', scope: '/', display: 'standalone', icons,
     background_color: '#ffffff', theme_color: '#05206c',
   }))

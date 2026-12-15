@@ -1,5 +1,6 @@
 import type { PageViewport, PDFPageProxy, RenderTask } from 'pdfjs-dist'
 import type { OpenReader, Rect } from './contracts'
+import { messages, onLang } from './i18n'
 import { renderClip, selection, showBox, toPdf, toScreen } from './pdf/clip'
 import { openPdf } from './pdf/local'
 import './pdf/reader.css'
@@ -8,6 +9,19 @@ export { warmWorker } from './pdf/local'
 
 const gap = 18
 const clampZoom = (percent: number) => Math.max(25, Math.min(400, Math.round(percent)))
+const text = messages({
+  reopenToSnip: '请重新打开原文件后再截取。',
+  pageLabel: (n: number) => `第 ${n} 页`,
+  pageUnavailable: (n: number) => `第 ${n} 页无法显示`,
+  renderFailed: (n: number) => `第 ${n} 页绘制失败，请尝试缩小页面或重新打开文件。`,
+  jumpFailed: (n: number) => `无法跳转至第 ${n} 页。`,
+}, {
+  reopenToSnip: 'Reopen the PDF before snipping.',
+  pageLabel: (n: number) => `Page ${n}`,
+  pageUnavailable: (n: number) => `Page ${n} could not be displayed`,
+  renderFailed: (n: number) => `Could not render page ${n}. Try zooming out or reopening the file.`,
+  jumpFailed: (n: number) => `Could not jump to page ${n}.`,
+})
 
 interface Sheet {
   number: number
@@ -41,12 +55,18 @@ export const openReader: OpenReader = async (file, events) => {
   let pin: { page: number; top: number } | undefined
   let highlight: { page: number; rect: Rect } | undefined
   const resize = new ResizeObserver(schedule)
+  const stopLang = onLang(() => {
+    for (const sheet of live.values()) {
+      sheet.frame.setAttribute('aria-label', text().pageLabel(sheet.number))
+      if (sheet.state === 'failed') sheet.frame.textContent = text().pageUnavailable(sheet.number)
+    }
+  })
   const cancelDrag = selection(stage, (number, box) => {
     const page = live.get(number)?.page
     if (!page) return
     const rect = toPdf(viewport(number), box)
     events.capture({ page: number, rect }, async () => {
-      if (closing) throw new Error('请重新打开原文件后再截取。')
+      if (closing) throw new Error(text().reopenToSnip)
       clipping.set(number, (clipping.get(number) ?? 0) + 1)
       try {
         return await renderClip(page, rect)
@@ -167,8 +187,8 @@ export const openReader: OpenReader = async (file, events) => {
     } catch {
       if (!current()) return
       sheet.state = 'failed'
-      frame.textContent = '第 ' + number + ' 页无法显示'
-      events.error('第 ' + number + ' 页绘制失败，请尝试缩小页面或重新打开文件。')
+      frame.textContent = text().pageUnavailable(number)
+      events.error(text().renderFailed(number))
     } finally {
       sheet.task = undefined
       if (canvas && !sheet.canvas) canvas.width = 0
@@ -200,7 +220,7 @@ export const openReader: OpenReader = async (file, events) => {
       const frame = document.createElement('div')
       frame.className = 'pdf-page'
       frame.dataset.page = String(i)
-      frame.setAttribute('aria-label', '第 ' + i + ' 页')
+      frame.setAttribute('aria-label', text().pageLabel(i))
       const sheet: Sheet = { number: i, frame, state: 'queued' }
       live.set(i, sheet)
       position(sheet)
@@ -244,7 +264,7 @@ export const openReader: OpenReader = async (file, events) => {
       if (rect) highlight = { page: number, rect }
       refresh()
     }).catch(() => {
-      if (id === navigation) events.error('无法跳转至第 ' + number + ' 页。')
+      if (id === navigation) events.error(text().jumpFailed(number))
     })
   }
 
@@ -269,6 +289,7 @@ export const openReader: OpenReader = async (file, events) => {
 
   function destroy() {
     if (closing) return closing
+    stopLang()
     navigation++
     cancelDrag()
     cancelAnimationFrame(frameRequest)

@@ -6,7 +6,7 @@ import { writeSamples } from './build/samples.ts'
 
 const local = { host: 'localhost', port: 4173, strictPort: true }
 const publicDir = 'node_modules/.tidesnip-assets'
-// Shown as "v0.1 公测" in the sidebar and on the welcome screen.
+// Shown as "v0.2 公测" / "v0.2 beta" in the sidebar and on the welcome screen.
 const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
 const versionLabel = 'v' + version.split('.').slice(0, 2).join('.')
 

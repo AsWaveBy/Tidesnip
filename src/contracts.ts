@@ -92,13 +92,15 @@ export interface PortableLibrary extends Library {
 }
 
 export interface OfflineUI {
-  status(message: string): void
+  status(message: () => string): void
   /** Only show an action when the corresponding operation is available. */
   install(run?: () => Promise<void>): void
   retry(run?: () => Promise<void>): void
   update(run?: () => Promise<void>): void
   /** Recheck immediately before applying a user-requested update. */
   canRefresh(): boolean
+  /** Re-evaluates the update hint, shown only with clips or an open PDF. Called after each library or book change. */
+  refresh(): void
 }
 
 export interface Output {

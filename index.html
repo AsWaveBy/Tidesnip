@@ -22,61 +22,68 @@
       <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></symbol>
       <symbol id="swap" viewBox="0 0 24 24"><path d="M7 7h11m-3-3 3 3-3 3M17 17H6m3 3-3-3 3-3"/></symbol>
     </svg>
-    <aside aria-label="摘录栏">
+    <aside aria-label="摘录栏" data-i18n-attr="aria-label:sidebarLabel">
       <header class="brand">
         <img src="/src/logo.svg" width="30" height="30" alt="">Tidesnip
-        <span class="beta">公测</span>
+        <span class="beta" data-i18n="beta">公测</span>
       </header>
       <div class="list-title">
-        <h2>摘录 <span id="count">0</span></h2>
-        <button id="undo" title="撤销上一步 (Ctrl+Z)" hidden>
-          <svg class="icon" viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M3 11h10a7 7 0 0 1 7 7"/></svg>撤销
+        <h2><span data-i18n="snipsHeading">摘录</span> <span id="count">0</span></h2>
+        <button id="undo" title="撤销上一步 (Ctrl+Z)" data-i18n-attr="title:undoTitle" hidden>
+          <svg class="icon" viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M3 11h10a7 7 0 0 1 7 7"/></svg><span data-i18n="undo">撤销</span>
         </button>
       </div>
-      <p id="empty-list">打开 PDF 后，按 <kbd>S</kbd> 框选原文<br>摘录会按顺序出现在这里</p>
+      <p id="empty-list" data-i18n-html="emptyList">打开 PDF 后，按 <kbd>S</kbd> 框选原文<br>摘录会按顺序出现在这里</p>
       <div id="cards" role="list"></div>
-      <section id="selection" aria-label="批量操作" hidden>
-        <div><strong id="chosen"></strong><button id="remove" title="删除所选摘录 (Delete)" aria-keyshortcuts="Delete">删除</button><button id="clear">取消选择</button></div>
+      <section id="selection" aria-label="批量操作" data-i18n-attr="aria-label:selectionLabel" hidden>
+        <div><strong id="chosen"></strong><button id="remove" title="删除所选摘录 (Delete)" data-i18n="delete" data-i18n-attr="title:deleteTitle" aria-keyshortcuts="Delete">删除</button><button id="clear" data-i18n="clear">取消选择</button></div>
         <div>
-          <button id="copy" class="primary"><svg class="icon" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v13h1"/></svg>复制长图</button>
-          <button id="export" title="导出所选 Markdown 和原图 ZIP"><svg class="icon"><use href="#save"/></svg>导出所选</button>
+          <button id="copy" class="primary"><svg class="icon" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v13h1"/></svg><span data-i18n="copyLongImage">复制长图</span></button>
+          <button id="export" title="导出所选 Markdown 和原图 ZIP" data-i18n-attr="title:exportSelectedTitle"><svg class="icon"><use href="#save"/></svg><span data-i18n="exportSelected">导出所选</span></button>
         </div>
       </section>
       <footer>
-        <button type="button" class="privacy-badge" popovertarget="privacy-note"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg><span id="storage-note">文件只在本机处理，不会上传</span></button>
+        <button type="button" class="privacy-badge" popovertarget="privacy-note"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg><span id="storage-note" data-i18n="localOnly">文件只在本机处理，不会上传</span></button>
         <div class="footer-actions">
-          <button id="manage" aria-haspopup="dialog">备份与恢复</button>
-          <button id="offline-entry" aria-haspopup="dialog" hidden>离线使用</button>
-          <a href="mailto:hello@aswaveby.com" title="请勿附上文件或摘录">反馈</a>
+          <button id="manage" aria-haspopup="dialog" data-i18n="backupAndRestore">备份与恢复</button>
+          <button id="offline-entry" aria-haspopup="dialog" data-i18n="offlineUse" hidden>离线使用</button>
+          <a href="mailto:hello@aswaveby.com" title="请勿附上文件或摘录" data-i18n="feedback" data-i18n-attr="title:feedbackTitle">反馈</a>
         </div>
-        <nav class="site-links" aria-label="站点信息">
-          <a href="https://aswaveby.com/zh/" target="_blank" rel="noopener">官网</a><span class="sep" aria-hidden="true">·</span><a href="https://aswaveby.com/zh/privacy/#tidesnip" target="_blank" rel="noopener">隐私</a><span class="sep" aria-hidden="true">·</span><a href="https://aswaveby.com/zh/terms/#tidesnip" target="_blank" rel="noopener">条款</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/AsWaveBy/Tidesnip" target="_blank" rel="noopener">GitHub</a><span class="sep" aria-hidden="true">·</span><span>__TIDESNIP_VERSION__ 公测</span>
+        <nav class="site-links" aria-label="站点信息" data-i18n-attr="aria-label:siteLinksLabel">
+          <a href="https://aswaveby.com/zh/" target="_blank" rel="noopener" data-i18n="siteHomeShort" data-i18n-attr="href:siteHomeUrl">官网</a><span class="sep" aria-hidden="true">·</span><a href="https://aswaveby.com/zh/privacy/#tidesnip" target="_blank" rel="noopener" data-i18n="sitePrivacyShort" data-i18n-attr="href:sitePrivacyUrl">隐私</a><span class="sep" aria-hidden="true">·</span><a href="https://aswaveby.com/zh/terms/#tidesnip" target="_blank" rel="noopener" data-i18n="siteTermsShort" data-i18n-attr="href:siteTermsUrl">条款</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/AsWaveBy/Tidesnip" target="_blank" rel="noopener">GitHub</a><span class="sep" aria-hidden="true">·</span><span>__TIDESNIP_VERSION__ <span data-i18n="beta">公测</span></span>
         </nav>
+        <div class="footer-bottom">
+          <span>© 2026 ASWAVEBY LLC</span>
+          <div class="lang-switch" role="group" aria-label="界面语言" data-i18n-attr="aria-label:langSwitchLabel">
+            <button type="button" data-set-lang="zh" lang="zh-CN">中文</button>
+            <button type="button" data-set-lang="en" lang="en">EN</button>
+          </div>
+        </div>
       </footer>
     </aside>
     <main>
       <header class="toolbar">
         <h1 id="book"><svg class="icon"><use href="#sheet"/></svg><span id="filename">阅读区</span></h1>
         <div id="controls" hidden>
-          <button id="prev" aria-label="上一页" title="上一页"><svg class="icon" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
-          <input id="page" inputmode="numeric" aria-label="跳到 PDF 页码" autocomplete="off" value="1">
+          <button id="prev" aria-label="上一页" title="上一页" data-i18n-attr="aria-label:prevPage title:prevPage"><svg class="icon" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+          <input id="page" inputmode="numeric" aria-label="跳到 PDF 页码" data-i18n-attr="aria-label:jumpPage" autocomplete="off" value="1">
           <span id="pages"></span>
-          <button id="next" aria-label="下一页" title="下一页"><svg class="icon" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+          <button id="next" aria-label="下一页" title="下一页" data-i18n-attr="aria-label:nextPage title:nextPage"><svg class="icon" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
           <span class="divider"></span>
-          <button id="minus" aria-label="缩小" title="缩小"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-          <button id="zoom" title="恢复到 100%">100%</button>
-          <button id="plus" aria-label="放大" title="放大"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></svg></button>
+          <button id="minus" aria-label="缩小" title="缩小" data-i18n-attr="aria-label:zoomOut title:zoomOut"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+          <button id="zoom" title="恢复到 100%" data-i18n-attr="title:zoomReset">100%</button>
+          <button id="plus" aria-label="放大" title="放大" data-i18n-attr="aria-label:zoomIn title:zoomIn"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></svg></button>
           <span class="divider"></span>
-          <button id="snip" aria-pressed="false" aria-keyshortcuts="S" title="连续框选 (S)，按 Esc 退出"><svg class="icon"><use href="#crop"/></svg>框选<kbd>S</kbd></button>
+          <button id="snip" aria-pressed="false" aria-keyshortcuts="S" title="连续框选 (S)，按 Esc 退出" data-i18n-attr="title:snipTitle"><svg class="icon"><use href="#crop"/></svg><span data-i18n="snip">框选</span><kbd>S</kbd></button>
         </div>
-        <button id="sample-switch" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#swap"/></svg><span>换另一份示例</span></button>
+        <button id="sample-switch" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#swap"/></svg><span data-i18n="switchSample">换另一份示例</span></button>
         <div id="files" hidden>
-          <button id="all" title="导出本书全部摘录为 Markdown 和图片 ZIP" aria-label="导出本书摘录"><svg class="icon"><use href="#save"/></svg><span>导出本书</span></button>
-          <button id="replace" title="打开另一份 PDF" aria-label="换文件"><svg class="icon"><use href="#folder"/></svg><span>换文件</span></button>
-          <button id="close" title="关闭文档" aria-label="关闭文档"><svg class="icon"><use href="#cross"/></svg></button>
+          <button id="all" title="导出本书全部摘录为 Markdown 和图片 ZIP" aria-label="导出本书摘录" data-i18n-attr="title:exportBookTitle aria-label:exportBookAria"><svg class="icon"><use href="#save"/></svg><span data-i18n="exportBook">导出本书</span></button>
+          <button id="replace" title="打开另一份 PDF" aria-label="换文件" data-i18n-attr="title:replaceTitle aria-label:replaceAria"><svg class="icon"><use href="#folder"/></svg><span data-i18n="replace">换文件</span></button>
+          <button id="close" title="关闭文档" aria-label="关闭文档" data-i18n-attr="title:closeDoc aria-label:closeDoc"><svg class="icon"><use href="#cross"/></svg></button>
         </div>
       </header>
-      <div id="return" hidden><span></span><button id="locate">选择原件</button><button id="cancel">取消回跳</button></div>
+      <div id="return" hidden><span></span><button id="locate" data-i18n="chooseOriginal">选择原件</button><button id="cancel" data-i18n="cancelReturn">取消回跳</button></div>
       <section id="welcome">
         <div class="drop">
           <svg class="paper" viewBox="0 0 104 96" aria-hidden="true">
@@ -88,84 +95,85 @@
               <path d="m79 62 5 19 4-7 8-3z" fill="#05206c" stroke="#05206c"/>
             </g>
           </svg>
-          <h2>拖入 PDF 开始阅读</h2>
-          <p>框选多处内容，带着页码一次贴走</p>
-          <p class="lang-note" lang="en">Interface in Simplified Chinese</p>
+          <h2 data-i18n="welcomeTitle">拖入 PDF 开始阅读</h2>
+          <p data-i18n="welcomeSubtitle">框选多处内容，带着页码一次贴走</p>
+          <p class="platform-note" data-i18n="platformNote">已在 Windows 电脑版 Edge / Chrome 测试，macOS 尚未测试。</p>
           <div class="welcome-actions">
-            <button id="open" class="primary"><svg class="icon"><use href="#folder"/></svg>选择 PDF 文件</button>
-            <button id="try-sample" type="button">用示例 PDF 试试</button>
+            <button id="open" class="primary"><svg class="icon"><use href="#folder"/></svg><span data-i18n="choosePdf">选择 PDF 文件</span></button>
+            <button id="try-sample" type="button" data-i18n="trySample">用示例 PDF 试试</button>
           </div>
-          <button type="button" class="privacy-badge" popovertarget="privacy-note"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg><span>文件只在本机处理，不会上传</span></button>
+          <button type="button" class="privacy-badge" popovertarget="privacy-note"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg><span data-i18n="localOnly">文件只在本机处理，不会上传</span></button>
         </div>
-        <nav class="site-links welcome-links" aria-label="站点信息">
-          <span>© 2026 ASWAVEBY LLC</span><span class="sep" aria-hidden="true">·</span><a href="https://aswaveby.com/zh/" target="_blank" rel="noopener">Aswaveby 官网</a><span class="sep" aria-hidden="true">·</span><a href="https://aswaveby.com/zh/privacy/#tidesnip" target="_blank" rel="noopener">隐私说明</a><span class="sep" aria-hidden="true">·</span><a href="https://aswaveby.com/zh/terms/#tidesnip" target="_blank" rel="noopener">使用条款</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/AsWaveBy/Tidesnip" target="_blank" rel="noopener">GitHub</a><span class="sep" aria-hidden="true">·</span><span>__TIDESNIP_VERSION__ 公测</span>
+        <nav class="site-links welcome-links" aria-label="站点信息" data-i18n-attr="aria-label:siteLinksLabel">
+          <span>© 2026 ASWAVEBY LLC</span><span class="sep" aria-hidden="true">·</span><a href="https://aswaveby.com/zh/" target="_blank" rel="noopener" data-i18n="siteHome" data-i18n-attr="href:siteHomeUrl">Aswaveby 官网</a><span class="sep" aria-hidden="true">·</span><a href="https://aswaveby.com/zh/privacy/#tidesnip" target="_blank" rel="noopener" data-i18n="sitePrivacy" data-i18n-attr="href:sitePrivacyUrl">隐私说明</a><span class="sep" aria-hidden="true">·</span><a href="https://aswaveby.com/zh/terms/#tidesnip" target="_blank" rel="noopener" data-i18n="siteTerms" data-i18n-attr="href:siteTermsUrl">使用条款</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/AsWaveBy/Tidesnip" target="_blank" rel="noopener">GitHub</a><span class="sep" aria-hidden="true">·</span><span>__TIDESNIP_VERSION__ <span data-i18n="beta">公测</span></span>
         </nav>
       </section>
-      <div id="reader" tabindex="0" aria-label="PDF 原文" hidden></div>
-      <div id="status" role="status" hidden><span></span><button id="action" hidden></button><button id="dismiss" aria-label="关闭提示"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <div id="reader" tabindex="0" aria-label="PDF 原文" data-i18n-attr="aria-label:readerLabel" hidden></div>
+      <div id="status" role="status" hidden><span></span><button id="action" hidden></button><button id="dismiss" aria-label="关闭提示" data-i18n-attr="aria-label:dismissNotice"><svg class="icon"><use href="#cross"/></svg></button></div>
       <input type="file" id="file" accept=".pdf,application/pdf" hidden>
     </main>
-    <div id="drop-hint" hidden>松手打开 PDF</div>
+    <div id="drop-hint" data-i18n="dropHint" hidden>松手打开 PDF</div>
     <dialog id="library-tools" aria-labelledby="tools-title">
       <div>
-        <h2 id="tools-title">备份与恢复</h2>
-        <button id="tools-close" aria-label="关闭备份与恢复"><svg class="icon"><use href="#cross"/></svg></button>
+        <h2 id="tools-title" data-i18n="backupAndRestore">备份与恢复</h2>
+        <button id="tools-close" aria-label="关闭备份与恢复" data-i18n-attr="aria-label:closeTools"><svg class="icon"><use href="#cross"/></svg></button>
       </div>
       <section>
-        <p>摘录只存在当前浏览器的这个网址下。更换网址、浏览器或用户配置时，先在原处备份，再到新地址的空库恢复。</p>
-        <p>请先保存其他标签页的摘录。旧版页面里未保存的图片需单独下载。</p>
-        <p id="storage-policy">清除网站数据会丢失摘录，请定期备份。</p>
+        <p data-i18n="toolsIntro1">摘录只存在当前浏览器的这个网址下。更换网址、浏览器或用户配置时，先在原处备份，再到新地址的空库恢复。</p>
+        <p data-i18n="toolsIntro2">请先保存其他标签页的摘录。旧版页面里未保存的图片需单独下载。</p>
+        <p id="storage-policy" data-i18n="storagePolicy">清除网站数据会丢失摘录，请定期备份。</p>
         <div class="tool-actions">
-          <button id="backup" class="primary"><svg class="icon"><use href="#save"/></svg>备份摘录库</button>
-          <button id="restore"><svg class="icon"><use href="#folder"/></svg>恢复摘录库</button>
+          <button id="backup" class="primary"><svg class="icon"><use href="#save"/></svg><span data-i18n="backupLibrary">备份摘录库</span></button>
+          <button id="restore"><svg class="icon"><use href="#folder"/></svg><span data-i18n="restoreLibrary">恢复摘录库</span></button>
           <input type="file" id="backup-file" accept=".tidesnip" hidden>
         </div>
         <p id="transfer-state" role="status"></p>
-        <p>请妥善保管 .tidesnip 文件，内含文件名和图片，不含 PDF 原件和读取权限。恢复后首次回原页需重新选择原件。导出的 ZIP 不能用于恢复。</p>
+        <p data-i18n="toolsNote">请妥善保管 .tidesnip 文件，内含文件名和图片，不含 PDF 原件和读取权限。恢复后首次回原页需重新选择原件。导出的 ZIP 不能用于恢复。</p>
       </section>
       <section id="offline-tools" hidden>
-        <h3>离线使用</h3>
+        <h3 data-i18n="offlineUse">离线使用</h3>
         <p id="offline-state" role="status"></p>
         <div class="tool-actions">
-          <button id="install" hidden>安装 Tidesnip</button>
-          <button id="retry-offline" hidden>重新准备</button>
-          <button id="refresh" hidden>刷新到新版本</button>
+          <button id="install" data-i18n="installApp" hidden>安装 Tidesnip</button>
+          <button id="retry-offline" data-i18n="retryOffline" hidden>重新准备</button>
+          <button id="refresh" data-i18n="refreshUpdate" hidden>刷新到新版本</button>
         </div>
       </section>
       <section class="privacy">
-        <h3>隐私与反馈</h3>
-        <p>网页只请求本站静态文件，包括离线准备和更新检查。托管方可看到访问记录。PDF、摘录和备份不会上传。</p>
-        <p>可自行发信至 <a href="mailto:hello@aswaveby.com">hello@aswaveby.com</a>，请勿附上资料或个人信息。</p>
-        <p>Liberation Sans 1.07.4 · <a href="/licenses/fonts-liberation_1.07.4.orig.tar.gz" download>完整字体源码</a> · <a href="/pdfjs/standard_fonts/LICENSE_LIBERATION" download>字体许可</a> · <a href="/licenses/fonts.sha256" download>校验值</a> · <a href="/THIRD_PARTY_NOTICES.md" download>第三方声明</a></p>
+        <h3 data-i18n="privacyAndFeedback">隐私与反馈</h3>
+        <p data-i18n="privacySummary">网页只请求本站静态文件，包括离线准备和更新检查。托管方可看到访问记录。PDF、摘录和备份不会上传。</p>
+        <p><span data-i18n="feedbackBefore">可自行发信至 </span><a href="mailto:hello@aswaveby.com">hello@aswaveby.com</a><span data-i18n="feedbackAfter">，请勿附上资料或个人信息。</span></p>
+        <p>Liberation Sans 1.07.4 · <a href="/licenses/fonts-liberation_1.07.4.orig.tar.gz" download data-i18n="fontSource">完整字体源码</a> · <a href="/pdfjs/standard_fonts/LICENSE_LIBERATION" download data-i18n="fontLicense">字体许可</a> · <a href="/licenses/fonts.sha256" download data-i18n="fontChecksum">校验值</a> · <a href="/THIRD_PARTY_NOTICES.md" download data-i18n="thirdPartyNotices">第三方声明</a></p>
       </section>
     </dialog>
     <template id="card">
       <article role="listitem">
         <div class="source">
-          <label title="勾选加入长图；按住 Shift 连选，或按住鼠标拉框多选"><input type="checkbox"><b></b></label>
+          <label title="勾选加入长图；按住 Shift 连选，或按住鼠标拉框多选" data-i18n-attr="title:cardSelectTitle"><input type="checkbox"><b></b></label>
           <button class="jump"><span></span><strong></strong></button>
-          <button class="preview" title="查看清晰原图" aria-label="查看清晰原图"><svg class="icon"><use href="#glass"/></svg></button>
+          <button class="preview" title="查看清晰原图" aria-label="查看清晰原图" data-i18n-attr="title:viewFullImage aria-label:viewFullImage"><svg class="icon"><use href="#glass"/></svg></button>
         </div>
-        <button class="thumb" title="回到原文"><img alt=""><span></span></button>
-        <div class="failed" hidden>未保存<button class="retry">重试</button><button class="download">下载原图</button></div>
+        <button class="thumb" title="回到原文" data-i18n-attr="title:jumpToSource"><img alt=""><span></span></button>
+        <div class="failed" hidden><span data-i18n="cardUnsaved">未保存</span><button class="retry" data-i18n="retrySave">重试</button><button class="download" data-i18n="downloadImage">下载原图</button></div>
       </article>
     </template>
     <dialog id="preview">
-      <div><strong></strong><button id="save-image">下载原图</button><button id="hide-image" aria-label="关闭预览"><svg class="icon"><use href="#cross"/></svg></button></div>
-      <img alt="清晰摘录">
+      <div><strong></strong><button id="save-image" data-i18n="downloadImage">下载原图</button><button id="hide-image" aria-label="关闭预览" data-i18n-attr="aria-label:closePreview"><svg class="icon"><use href="#cross"/></svg></button></div>
+      <img alt="清晰摘录" data-i18n-attr="alt:previewImageAlt">
     </dialog>
     <div id="privacy-note" popover aria-labelledby="privacy-note-title">
       <div class="popover-head">
-        <h2 id="privacy-note-title">文件只在本机处理，不会上传</h2>
-        <button type="button" class="popover-close" popovertarget="privacy-note" popovertargetaction="hide" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#cross"/></svg></button>
+        <h2 id="privacy-note-title" data-i18n="localOnly">文件只在本机处理，不会上传</h2>
+        <button type="button" class="popover-close" popovertarget="privacy-note" popovertargetaction="hide" aria-label="关闭" data-i18n-attr="aria-label:close"><svg class="icon" aria-hidden="true"><use href="#cross"/></svg></button>
       </div>
       <ul>
-        <li>PDF 在这个浏览器里打开和处理，不会上传。</li>
-        <li>摘录和缩略图存在这个浏览器、这个网址的本地数据库（IndexedDB）里。清除网站数据会一起删掉，请先在「备份与恢复」里备份。</li>
-        <li>备份文件（.tidesnip）含文件名和摘录图片，不含 PDF 原件和文件访问权限。</li>
-        <li>网页只向本站请求自身的静态文件，托管方能看到访问记录。</li>
+        <li data-i18n="privacyItem1">PDF 在这个浏览器里打开和处理，不会上传。</li>
+        <li data-i18n="privacyItem2">摘录和缩略图存在这个浏览器、这个网址的本地数据库（IndexedDB）里。清除网站数据会一起删掉，请先在「备份与恢复」里备份。</li>
+        <li data-i18n="privacyItem3">语言选择只记在这个浏览器里。</li>
+        <li data-i18n="privacyItem4">备份文件（.tidesnip）含文件名和摘录图片，不含 PDF 原件和文件访问权限。</li>
+        <li data-i18n="privacyItem5">网页只向本站请求自身的静态文件，托管方能看到访问记录。</li>
       </ul>
-      <p class="popover-foot"><a href="https://aswaveby.com/zh/privacy/#tidesnip" target="_blank" rel="noopener">隐私说明</a></p>
+      <p class="popover-foot"><a href="https://aswaveby.com/zh/privacy/#tidesnip" target="_blank" rel="noopener" data-i18n="sitePrivacy" data-i18n-attr="href:sitePrivacyUrl">隐私说明</a></p>
     </div>
   </body>
 </html>

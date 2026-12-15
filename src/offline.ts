@@ -1,4 +1,23 @@
 import type { OfflineUI } from './contracts'
+import { messages } from './i18n'
+
+const text = messages({
+  localOnly: '本机版需保持本地服务运行。',
+  unsupported: '当前浏览器无法准备离线资源，联网时仍可使用。',
+  failed: '离线资源准备失败。请检查网络和浏览器可用空间，再重新准备。',
+  otherTabs: '请先保存摘录，关闭其他 Tidesnip 标签页和窗口，再刷新到新版本。',
+  preparing: '正在准备离线资源，请保持联网。',
+  updateReady: '新版本已下载。请先保存摘录，刷新后需要重新打开 PDF。',
+  ready: '离线资源已就绪。断网后可重新打开本站，阅读新的本地 PDF。',
+}, {
+  localOnly: 'Keep the local server running when using the local copy.',
+  unsupported: 'This browser cannot prepare offline files. Tidesnip still works online.',
+  failed: 'Could not prepare offline files. Check your connection and browser storage, then try again.',
+  otherTabs: 'Save your snips and close other Tidesnip tabs and windows before refreshing to the new version.',
+  preparing: 'Preparing offline files. Stay online until this finishes.',
+  updateReady: 'A new version has been downloaded. Save your snips first; you will need to reopen your PDF after refreshing.',
+  ready: 'Offline files are ready. You can reopen this site offline and read new local PDFs.',
+})
 
 type Reply = { state: 'ready'; build: string } | { state: 'failed' | 'other-tabs' }
 
@@ -35,7 +54,7 @@ function activated(worker: ServiceWorker): Promise<boolean> {
 
 export function startOffline(ui: OfflineUI): void {
   if (!import.meta.env.PROD || location.origin !== 'https://tidesnip.aswaveby.com') {
-    ui.status('本机版需保持本地服务运行。')
+    ui.status(() => text().localOnly)
     return
   }
 
@@ -49,12 +68,15 @@ export function startOffline(ui: OfflineUI): void {
   })
   window.addEventListener('appinstalled', () => ui.install())
   if (!('serviceWorker' in navigator)) {
-    ui.status('当前浏览器无法准备离线资源，联网时仍可使用。')
+    ui.status(() => text().unsupported)
     return
   }
 
   const service = navigator.serviceWorker
   const page = document.querySelector<HTMLMetaElement>('meta[name="tidesnip-build"]')?.content
+  // First-time installs and uncontrolled loads never prompt for an update in this session.
+  const controlled = !!service.controller
+  let canUpdate: boolean | undefined
   let registration: ServiceWorkerRegistration
   let revision = 0
   const watched = new WeakSet<ServiceWorker>()
@@ -62,7 +84,7 @@ export function startOffline(ui: OfflineUI): void {
   function failed() {
     revision++
     ui.update()
-    ui.status('离线资源准备失败。请检查网络和浏览器可用空间，再重新准备。')
+    ui.status(() => text().failed)
     ui.retry(() => connect(true))
   }
 
@@ -71,7 +93,7 @@ export function startOffline(ui: OfflineUI): void {
     if (worker === registration.waiting) {
       const reply = await request(worker, 'apply')
       if (reply.state === 'other-tabs') {
-        return ui.status('请先保存摘录，关闭其他 Tidesnip 标签页和窗口，再刷新到新版本。')
+        return ui.status(() => text().otherTabs)
       }
       if (reply.state !== 'ready') return failed()
     }
@@ -100,23 +122,26 @@ export function startOffline(ui: OfflineUI): void {
       })
     }
     if (worker.state !== 'activated' && !(worker.state === 'installed' && registration.active)) {
-      return ui.status('正在准备离线资源，请保持联网。')
+      return ui.status(() => text().preparing)
     }
     const result = await request(worker, repair ? 'prepare' : 'check')
     if (revisionAtStart !== revision) return
     if (result.state !== 'ready') return failed()
-    if (result.build !== page || worker === registration.waiting) {
-      ui.status('新版本已就绪。请先保存摘录，刷新后需要重新打开 PDF。')
+    // Only a verified waiting build different from this page counts as a waiting update.
+    // Never treat an active worker mismatch as an update: the page may be newer.
+    if (canUpdate && registration.active && worker === registration.waiting && page && result.build !== page) {
+      ui.status(() => text().updateReady)
       ui.update(() => apply(worker))
     } else {
-      ui.status('离线资源已就绪。断网后可重新打开本站，阅读新的本地 PDF。')
+      ui.status(() => text().ready)
     }
   }
 
   async function connect(repair = false) {
-    ui.status('正在准备离线资源，请保持联网。')
+    ui.status(() => text().preparing)
     try {
       const existing = await service.getRegistration('/')
+      canUpdate ??= controlled && !!existing?.active
       const current = existing?.active || existing?.installing || existing?.waiting
         ? existing : await service.register('/sw.js', { scope: '/', updateViaCache: 'none' })
       if (registration !== current) {

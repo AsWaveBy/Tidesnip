@@ -2,6 +2,7 @@ import {
   getDocument, GlobalWorkerOptions, InvalidPDFException, PasswordException, PDFDataRangeTransport, PDFWorker,
 } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { messages } from '../i18n'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -23,10 +24,24 @@ const sampleSize = 64 * 1024
 // A flat page tree can request thousands of scattered page dictionaries.
 // PDF.js groups adjacent ranges when reading the actual scan images.
 const chunk = 4096
-const unreadable = '无法继续读取本地文件，请检查文件是否已移动或修改，然后重新打开。'
+const text = messages({
+  unreadable: '无法继续读取本地文件，请检查文件是否已移动或修改，然后重新打开。',
+  emptyFile: '请选择非空的本地 PDF 文件。',
+  missingHeader: '未找到 PDF 文件头，请检查文件格式。',
+  passwordRequired: '这份 PDF 需要密码，请打开未加密的副本。',
+  invalidPdf: 'PDF 文件无效或已损坏，请换一份文件。',
+  openFailed: 'PDF 打开失败，请检查文件是否完整，或刷新页面后重试。',
+}, {
+  unreadable: 'Could not keep reading the local file. Check if it was moved or changed, then reopen it.',
+  emptyFile: 'Choose a non-empty local PDF file.',
+  missingHeader: 'Missing PDF header. Check the file format.',
+  passwordRequired: 'This PDF requires a password. Open an unlocked copy instead.',
+  invalidPdf: 'Invalid or corrupted PDF. Try another file.',
+  openFailed: 'Could not open the PDF. Check the file or refresh the page and try again.',
+})
 
 async function identify(file: File) {
-  if (!(file instanceof File) || !file.size) throw new Error('请选择非空的本地 PDF 文件。')
+  if (!(file instanceof File) || !file.size) throw new Error(text().emptyFile)
 
   // Skip bytes already covered by the previous sample, including for tiny PDFs.
   const reads: Promise<ArrayBuffer>[] = []
@@ -39,10 +54,10 @@ async function identify(file: File) {
       covered = end
     }
   }
-  const samples = await Promise.all(reads).catch(() => { throw new Error(unreadable) })
+  const samples = await Promise.all(reads).catch(() => { throw new Error(text().unreadable) })
   const initial = new Uint8Array(samples[0])
   if (!new TextDecoder().decode(initial.subarray(0, 1024)).includes('%PDF-')) {
-    throw new Error('未找到 PDF 文件头，请检查文件格式。')
+    throw new Error(text().missingHeader)
   }
 
   const bytes = new Uint8Array(8 + samples.reduce((n, sample) => n + sample.byteLength, 0))
@@ -71,7 +86,7 @@ class FileRanges extends PDFDataRangeTransport {
     if (!this.file) return
     try {
       const bytes = await this.file.slice(begin, end).arrayBuffer()
-      if (bytes.byteLength !== end - begin) throw new Error(unreadable)
+      if (bytes.byteLength !== end - begin) throw new Error(text().unreadable)
       if (this.file) this.onDataRange(begin, new Uint8Array(bytes))
     } catch {
       if (this.file) this.fail()
@@ -85,10 +100,11 @@ export async function openPdf(file: File, report: (message: string) => void) {
   const { initial, fingerprint } = await identify(file)
   const failed = Promise.withResolvers<never>()
   let ready = false
+  let readError: Error | undefined
   const range = new FileRanges(file, initial, () => {
     range.abort()
-    if (ready) report(unreadable)
-    else failed.reject(new Error(unreadable))
+    if (ready) report(text().unreadable)
+    else failed.reject(readError = new Error(text().unreadable))
   })
   const task = getDocument({
     worker: warmWorker(), range, rangeChunkSize: chunk, disableStream: true, disableAutoFetch: true,
@@ -107,9 +123,9 @@ export async function openPdf(file: File, report: (message: string) => void) {
     return { pdf, first, fingerprint, close }
   } catch (error) {
     await close()
-    if (error instanceof PasswordException) throw new Error('这份 PDF 需要密码，请打开未加密的副本。')
-    if (error instanceof InvalidPDFException) throw new Error('PDF 文件无效或已损坏，请换一份文件。')
-    if (error instanceof Error && error.message === unreadable) throw error
-    throw new Error('PDF 打开失败，请检查文件是否完整，或刷新页面后重试。')
+    if (error instanceof PasswordException) throw new Error(text().passwordRequired)
+    if (error instanceof InvalidPDFException) throw new Error(text().invalidPdf)
+    if (readError && error === readError) throw error
+    throw new Error(text().openFailed)
   }
 }

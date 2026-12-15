@@ -1,4 +1,37 @@
 import type { Clip, Images, LibrarySnapshot, Source } from '../contracts'
+import { messages } from '../i18n'
+
+const text = messages({
+  blocked: '本地资料库正被其他窗口占用。',
+  conflict: '其他标签页已更改摘录库。请先下载本页需要保留的图片，确认后再刷新。',
+  missingSource: '找不到摘录对应的来源。',
+  missingImage: '找不到这张摘录的图片。',
+  otherTabCapturesBackup: '其他标签页有正在生成或未保存的摘录。请先在该页面保存或下载图片，当前未生成备份。',
+  unreadableImage: (code: string, page: number, kind: 'png' | 'thumbnail') =>
+    `${code} 第 ${page} 页的${kind === 'png' ? '清晰图' : '缩略图'}无法读取，未生成备份。`,
+  undoPendingBackup: '撤销的摘录尚未保存，备份未完成。请勿刷新，先导出所需图片。',
+  unreadableBackup: '无法完整读取摘录库，未生成备份。',
+  noSpace: '浏览器可用空间不足，请腾出空间后再恢复。',
+  estimateFailed: '无法检查浏览器可用空间，请检查站点存储权限。',
+  otherTabCapturesImport: '其他标签页有正在处理或未保存的摘录。请先检查这些内容，再恢复备份。',
+  notEmptyImport: '本地库仍有数据或已被其他标签页更改。请先核对其他页面的摘录和可撤销的删除，确认后再试。',
+  importAborted: '恢复中断，未写入摘录。请检查浏览器存储权限和可用空间。',
+}, {
+  blocked: 'The local library is in use by another tab or window.',
+  conflict: 'Another tab changed the library. Download any images you want to keep on this page, then refresh.',
+  missingSource: 'Could not find the source for a saved snip.',
+  missingImage: 'Could not find the image for this snip.',
+  otherTabCapturesBackup: 'Another tab has snips that are still generating or unsaved. Save or download them there first; no backup was created.',
+  unreadableImage: (code: string, page: number, kind: 'png' | 'thumbnail') =>
+    `Could not read the ${kind === 'png' ? 'full image' : 'thumbnail'} for ${code} · p. ${page}, so no backup was created.`,
+  undoPendingBackup: 'Restored snips have not been saved yet, so the backup did not finish. Do not refresh; export the images you need first.',
+  unreadableBackup: 'Could not read the full library, so no backup was created.',
+  noSpace: 'Not enough browser storage space. Free up space and try restoring again.',
+  estimateFailed: 'Could not check available browser storage. Check storage permissions for this site.',
+  otherTabCapturesImport: 'Another tab has snips being processed or unsaved. Check that tab before restoring a backup.',
+  notEmptyImport: 'The local library is not empty or was changed in another tab. Check other tabs for snips or pending undo items, then try again.',
+  importAborted: 'Restore was interrupted and no snips were written. Check browser storage permissions and free space.',
+})
 
 type Metadata = Omit<Clip, 'source' | 'state'> & { sourceId: string; hidden?: true }
 
@@ -29,7 +62,7 @@ function database(): Promise<IDBDatabase> {
     request.onblocked = () => {
       // A late success must not keep another tab from upgrading.
       request.onsuccess = () => request.result.close()
-      reject(new Error('本地资料库正被其他窗口占用。'))
+      reject(new Error(text().blocked))
     }
     request.onsuccess = () => {
       const db = request.result
@@ -55,7 +88,7 @@ function complete(tx: IDBTransaction) {
 
 export class LibraryConflict extends Error {
   constructor() {
-    super('其他标签页已更改摘录库。请先下载本页需要保留的图片，确认后再刷新。')
+    super(text().conflict)
   }
 }
 
@@ -158,7 +191,7 @@ export async function restore() {
       continue
     }
     const source = byId.get(sourceId)
-    if (!source) throw new Error('找不到摘录对应的来源。')
+    if (!source) throw new Error(text().missingSource)
     restored.push({ ...clip, source, state: 'saved' })
   }
   restored.sort(compareClips)
@@ -254,7 +287,7 @@ export async function readImage(id: string, kind: 'png' | 'thumbnail'): Promise<
   const tx = db.transaction(kind)
   const request = tx.objectStore(kind).get(id)
   await complete(tx)
-  if (!(request.result instanceof Blob)) throw new Error('找不到这张摘录的图片。')
+  if (!(request.result instanceof Blob)) throw new Error(text().missingImage)
   return request.result
 }
 
@@ -281,7 +314,7 @@ export async function readSnapshot(
     const { held = [], pending = [] } = await navigator.locks.query()
     const captures = [...held, ...pending].filter(lock => lock.name === captureLock)
     if (captures.length > (unsaved.size || failedUndo.size ? 1 : 0)) {
-      throw new Error('其他标签页有正在生成或未保存的摘录。请先在该页面保存或下载图片，当前未生成备份。')
+      throw new Error(text().otherTabCapturesBackup)
     }
   }
   const sources = new Map<string, Source>()
@@ -296,8 +329,7 @@ export async function readSnapshot(
       const { source, page, id } = clip
       sources.set(source.id, source)
       const read = (kind: 'png' | 'thumbnail') => {
-        const label = kind === 'png' ? '清晰图' : '缩略图'
-        const failure = () => new Error(`${source.code} 第 ${page} 页的${label}无法读取，未生成备份。`)
+        const failure = () => new Error(text().unreadableImage(source.code, page, kind))
         const memory = unsaved.get(id)?.[kind]
         const request = clip.state === 'saved' || failedUndo.has(clip) ? tx.objectStore(kind).get(id) : undefined
         if (request) request.onerror = () => { unreadable ??= failure() }
@@ -310,9 +342,9 @@ export async function readSnapshot(
       return { row: metadata(clip), png: read('png'), thumbnail: read('thumbnail') }
     })
   }).catch(cause => {
-    if (failedUndo.size) throw unreadable ?? new Error('撤销的摘录尚未保存，备份未完成。请勿刷新，先导出所需图片。')
+    if (failedUndo.size) throw unreadable ?? new Error(text().undoPendingBackup)
     if (cause instanceof LibraryConflict) throw cause
-    throw unreadable ?? new Error('无法完整读取摘录库，未生成备份。')
+    throw unreadable ?? new Error(text().unreadableBackup)
   })
   return {
     sources: [...sources.values()],
@@ -320,20 +352,18 @@ export async function readSnapshot(
   }
 }
 
-const noSpace = '浏览器可用空间不足，请腾出空间后再恢复。'
-
 export async function importEmpty(sources: Source[], clips: Clip[], images: Images[]) {
   if (navigator.storage?.estimate) {
     const { quota, usage } = await navigator.storage.estimate().catch(() => {
-      throw new Error('无法检查浏览器可用空间，请检查站点存储权限。')
+      throw new Error(text().estimateFailed)
     })
     const bytes = images.reduce((total, clip) => total + clip.png.size + clip.thumbnail.size, 0)
-    if (quota !== undefined && usage !== undefined && bytes > quota - usage) throw new Error(noSpace)
+    if (quota !== undefined && usage !== undefined && bytes > quota - usage) throw new Error(text().noSpace)
   }
 
   if (!navigator.locks) return commitImport(sources, clips, images)
   await navigator.locks.request(captureLock, { ifAvailable: true }, async lock => {
-    if (!lock) throw new Error('其他标签页有正在处理或未保存的摘录。请先检查这些内容，再恢复备份。')
+    if (!lock) throw new Error(text().otherTabCapturesImport)
     await commitImport(sources, clips, images)
   })
 }
@@ -348,7 +378,7 @@ async function commitImport(sources: Source[], clips: Clip[], images: Images[]) 
   counts.at(-1)!.onsuccess = () => {
     try {
       if (counts.some(count => count.result !== 0)) {
-        throw new Error('本地库仍有数据或已被其他标签页更改。请先核对其他页面的摘录和可撤销的删除，确认后再试。')
+        throw new Error(text().notEmptyImport)
       }
       for (const source of sources) tx.objectStore('sources').add(source)
       for (const [i, clip] of clips.entries()) addClip(tx, clip, images[i])
@@ -361,8 +391,8 @@ async function commitImport(sources: Source[], clips: Clip[], images: Images[]) 
     await complete(tx)
   } catch (cause) {
     const reason = failure ?? cause
-    if (reason instanceof Error && reason.name === 'QuotaExceededError') throw new Error(noSpace)
+    if (reason instanceof Error && reason.name === 'QuotaExceededError') throw new Error(text().noSpace)
     if (reason instanceof Error && !(reason instanceof DOMException)) throw reason
-    throw new Error('恢复中断，未写入摘录。请检查浏览器存储权限和可用空间。')
+    throw new Error(text().importAborted)
   }
 }

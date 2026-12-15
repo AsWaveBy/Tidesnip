@@ -24,3 +24,5 @@ dist/
 *.webp
 !/assets/workspace.png
 !/assets/result.png
+!/assets/workspace-en.png
+!/assets/result-en.png

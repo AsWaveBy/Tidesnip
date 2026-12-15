@@ -1,4 +1,33 @@
 import type { Clip, Library, Source } from './contracts'
+import { messages, onLang } from './i18n'
+
+const text = messages({
+  readerTitle: '阅读区',
+  openSample: (name: string) => `打开示例「${name}」`,
+  returnRemembered: (name: string, page: number) => `允许读取「${name}」即可回到第 ${page} 页，也可重新拖入原文件`,
+  returnDrag: (name: string, page: number) => `请重新拖入「${name}」，回到第 ${page} 页`,
+  previewTitle: (name: string, page: number) => `${name} · 第 ${page} 页`,
+  cardCaption: (code: string, page: number) => `${code} · 第 ${page} 页`,
+  jumpTitle: (name: string, page: number) => `回到 ${name} 第 ${page} 页`,
+  selectCard: (caption: string) => `选择 ${caption}`,
+  generating: '正在生成…',
+  thumbFailed: '缩略图读取失败，请查看原图',
+  readImageFailed: '无法读取原图，请检查本地存储',
+  chosen: (count: number) => `已选 ${count} 张`,
+}, {
+  readerTitle: 'Reader',
+  openSample: (name: string) => `Open sample "${name}"`,
+  returnRemembered: (name: string, page: number) => `Allow access to "${name}" to go back to page ${page}, or drag the file in again`,
+  returnDrag: (name: string, page: number) => `Drag "${name}" in again to go back to page ${page}`,
+  previewTitle: (name: string, page: number) => `${name} · p. ${page}`,
+  cardCaption: (code: string, page: number) => `${code} · p. ${page}`,
+  jumpTitle: (name: string, page: number) => `Go to ${name}, p. ${page}`,
+  selectCard: (caption: string) => `Select ${caption}`,
+  generating: 'Generating…',
+  thumbFailed: 'Thumbnail failed. View full image.',
+  readImageFailed: 'Could not read the full image. Check local storage.',
+  chosen: (count: number) => `${count} selected`,
+})
 
 export function el<T extends HTMLElement = HTMLButtonElement>(id: string) {
   return document.getElementById(id) as T
@@ -8,6 +37,7 @@ let timeout = 0
 export function notice(message = '', action?: { label: string; run(): void }, sticky = false) {
   window.clearTimeout(timeout)
   const status = el<HTMLElement>('status')
+  delete status.dataset.tag
   status.hidden = !message
   status.querySelector('span')!.textContent = message
   el('action').hidden = !action
@@ -17,25 +47,50 @@ export function notice(message = '', action?: { label: string; run(): void }, st
   if (message && !action && !sticky) timeout = window.setTimeout(() => notice(), 4500)
 }
 
+let currentBook: { source?: Source; nextSample?: string } = {}
+
+function syncBookText() {
+  const title = el('filename')
+  if (!title) return
+  title.textContent = currentBook.source
+    ? `${currentBook.source.code} · ${currentBook.source.name}`
+    : text().readerTitle
+  title.title = title.textContent
+  const toggle = el('sample-switch')
+  if (toggle) toggle.title = currentBook.nextSample ? text().openSample(currentBook.nextSample) : ''
+}
+
 export function showBook(source?: Source, nextSample?: string) {
+  currentBook = { source, nextSample }
   el('welcome').hidden = !!source
   for (const id of ['files', 'controls', 'reader']) el(id).hidden = !source
-  const title = el('filename')
-  title.textContent = source ? `${source.code} · ${source.name}` : '阅读区'
-  title.title = title.textContent
   el('pages').textContent = source ? `/ ${source.pages}` : ''
-  const toggle = el('sample-switch')
-  toggle.hidden = !source || !nextSample
-  toggle.title = nextSample ? `打开示例「${nextSample}」` : ''
+  el('sample-switch').hidden = !source || !nextSample
+  syncBookText()
+}
+
+let currentReturn: { clip?: Clip; remembered: boolean } = { remembered: false }
+
+function syncReturnText() {
+  const hint = el('return')
+  if (!hint) return
+  const { clip, remembered } = currentReturn
+  hint.querySelector('span')!.textContent = !clip ? '' : remembered
+    ? text().returnRemembered(clip.source.name, clip.page)
+    : text().returnDrag(clip.source.name, clip.page)
 }
 
 export function returnHint(clip?: Clip, remembered = false) {
-  const hint = el('return')
-  hint.hidden = !clip
-  hint.querySelector('span')!.textContent = !clip ? '' : remembered
-    ? `允许读取「${clip.source.name}」即可回到第 ${clip.page} 页，也可重新拖入原文件`
-    : `请重新拖入「${clip.source.name}」，回到第 ${clip.page} 页`
+  currentReturn = { clip, remembered }
+  el('return').hidden = !clip
+  syncReturnText()
 }
+
+syncBookText()
+onLang(() => {
+  syncBookText()
+  syncReturnText()
+})
 
 interface CardActions {
   jump(clip: Clip): void
@@ -48,6 +103,8 @@ export function cardList(library: Library, actions: CardActions) {
   const nodes = new Map<string, HTMLElement>()
   const visible = new Set<HTMLElement>()
   const pending = new Set<HTMLElement>()
+  const thumbFailed = new WeakSet<HTMLElement>()
+  let previewClip: Clip | undefined
   const marquee = document.createElement('div')
   marquee.className = 'card-marquee'
   marquee.setAttribute('aria-hidden', 'true')
@@ -63,11 +120,13 @@ export function cardList(library: Library, actions: CardActions) {
     const png = await library.read(clip.id, 'png')
     if (!nodes.has(clip.id) || preview.open) return
     const img = preview.querySelector('img')!
-    preview.querySelector('strong')!.textContent = `${clip.source.name} · 第 ${clip.page} 页`
+    previewClip = clip
+    preview.querySelector('strong')!.textContent = text().previewTitle(clip.source.name, clip.page)
     img.src = URL.createObjectURL(png)
     el('save-image').onclick = () => actions.save(clip, png)
     el('hide-image').onclick = () => preview.close()
     preview.onclose = () => {
+      previewClip = undefined
       release(img)
       el('save-image').onclick = null
       preview.onclose = null
@@ -75,10 +134,27 @@ export function cardList(library: Library, actions: CardActions) {
     preview.showModal()
   }
 
+  function syncCardText(node: HTMLElement, clip: Clip) {
+    const { name, code } = clip.source
+    const caption = text().cardCaption(code, clip.page)
+    const jump = node.querySelector<HTMLButtonElement>('.jump')!
+    jump.title = text().jumpTitle(name, clip.page)
+    jump.querySelector('strong')!.textContent = caption
+    node.querySelector('input')!.setAttribute('aria-label', text().selectCard(caption))
+    const thumb = node.querySelector<HTMLButtonElement>('.thumb')!
+    thumb.setAttribute('aria-label', jump.title)
+    thumb.querySelector('span')!.textContent = clip.state === 'pending'
+      ? text().generating
+      : thumbFailed.has(node) ? text().thumbFailed : ''
+  }
+
   function syncThumb(node: HTMLElement, clip: Clip) {
     const thumb = node.querySelector<HTMLElement>('.thumb')!
     if (clip.width > 0 && clip.height > 0) thumb.style.aspectRatio = `${clip.width} / ${clip.height}`
-    thumb.querySelector('span')!.textContent = clip.state === 'pending' ? '正在生成…' : ''
+    if (clip.state === 'pending') thumbFailed.delete(node)
+    thumb.querySelector('span')!.textContent = clip.state === 'pending'
+      ? text().generating
+      : thumbFailed.has(node) ? text().thumbFailed : ''
   }
 
   async function load(node: HTMLElement) {
@@ -87,12 +163,14 @@ export function cardList(library: Library, actions: CardActions) {
     pending.add(node)
     try {
       const blob = await library.read(node.dataset.id!, 'thumbnail')
+      thumbFailed.delete(node)
       if (visible.has(node)) {
         node.querySelector('.thumb span')!.textContent = ''
         img.src = URL.createObjectURL(blob)
       }
     } catch {
-      node.querySelector('.thumb span')!.textContent = '缩略图读取失败，请查看原图'
+      thumbFailed.add(node)
+      node.querySelector('.thumb span')!.textContent = text().thumbFailed
     } finally {
       pending.delete(node)
     }
@@ -115,21 +193,16 @@ export function cardList(library: Library, actions: CardActions) {
     const template = el<HTMLTemplateElement>('card')
     const node = template.content.firstElementChild!.cloneNode(true) as HTMLElement
     node.dataset.id = clip.id
-    const { name, code } = clip.source
-    const caption = `${code} · 第 ${clip.page} 页`
     const jump = node.querySelector<HTMLButtonElement>('.jump')!
-    jump.title = `回到 ${name} 第 ${clip.page} 页`
-    jump.querySelector('span')!.textContent = name
-    jump.querySelector('strong')!.textContent = caption
+    jump.querySelector('span')!.textContent = clip.source.name
     const check = node.querySelector('input')!
-    check.setAttribute('aria-label', `选择 ${caption}`)
     check.onclick = event => library.toggle(clip.id, event.shiftKey)
     const thumb = node.querySelector<HTMLButtonElement>('.thumb')!
-    thumb.setAttribute('aria-label', jump.title)
     thumb.onclick = jump.onclick = () => actions.jump(clip)
+    syncCardText(node, clip)
     syncThumb(node, clip)
     node.querySelector<HTMLButtonElement>('.preview')!.onclick = () => {
-      showImage(clip).catch(() => notice('无法读取原图，请检查本地存储'))
+      showImage(clip).catch(() => notice(text().readImageFailed))
     }
     node.querySelector<HTMLButtonElement>('.retry')!.onclick = () => library.retry(clip.id)
     node.querySelector<HTMLButtonElement>('.download')!.onclick = () => actions.save(clip)
@@ -405,6 +478,17 @@ export function cardList(library: Library, actions: CardActions) {
     event.stopPropagation()
   }, true)
 
+  onLang(() => {
+    for (const clip of library.clips) {
+      const node = nodes.get(clip.id)
+      if (node) syncCardText(node, clip)
+    }
+    el('chosen').textContent = text().chosen(library.selected.length)
+    if (preview.open && previewClip) {
+      preview.querySelector('strong')!.textContent = text().previewTitle(previewClip.source.name, previewClip.page)
+    }
+  })
+
   return function update(source?: Source) {
     const { clips, selected } = library
     const ids = new Set(clips.map(c => c.id))
@@ -436,7 +520,7 @@ export function cardList(library: Library, actions: CardActions) {
     el('count').textContent = String(clips.length)
     el('empty-list').hidden = !!clips.length
     syncSelectionBar()
-    el('chosen').textContent = `已选 ${selected.length} 张`
+    el('chosen').textContent = text().chosen(selected.length)
     el('all').disabled = !source || !clips.some(c => c.source.id === source.id && c.state !== 'pending')
   }
 }

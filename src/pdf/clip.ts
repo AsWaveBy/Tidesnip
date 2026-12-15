@@ -1,5 +1,16 @@
 import type { PageViewport, PDFPageProxy } from 'pdfjs-dist'
 import type { Images, Rect } from '../contracts'
+import { messages } from '../i18n'
+
+const text = messages({
+  encodeFailed: '无法生成图片，请缩小选区。',
+  tooLarge: '选区太大，请分成几次截取。',
+  renderFailed: '无法绘制清晰图片，请缩小选区或重新打开文件。',
+}, {
+  encodeFailed: 'Could not create the image. Try a smaller selection.',
+  tooLarge: 'Selection is too large. Split it into smaller snips.',
+  renderFailed: 'Could not render the snip. Try a smaller selection or reopen the PDF.',
+})
 
 function bounds(x1: number, y1: number, x2: number, y2: number): Rect {
   return {
@@ -29,7 +40,7 @@ export function toScreen(view: PageViewport, rect: Rect): Rect {
 
 function png(canvas: HTMLCanvasElement) {
   return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('无法生成图片，请缩小选区。')), 'image/png')
+    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error(text().encodeFailed)), 'image/png')
   })
 }
 
@@ -40,7 +51,7 @@ export async function renderClip(page: PDFPageProxy, rect: Rect): Promise<Images
   const width = Math.ceil(box.x + box.width) - left
   const height = Math.ceil(box.y + box.height) - top
   if (width > 16384 || height > 16384 || width * height > 24_000_000) {
-    throw new Error('选区太大，请分成几次截取。')
+    throw new Error(text().tooLarge)
   }
   const image = document.createElement('canvas')
   const thumb = document.createElement('canvas')
@@ -57,7 +68,7 @@ export async function renderClip(page: PDFPageProxy, rect: Rect): Promise<Images
     const [full, thumbnail] = await Promise.all([png(image), png(thumb)])
     return { png: full, thumbnail, width, height }
   } catch {
-    throw new Error('无法绘制清晰图片，请缩小选区或重新打开文件。')
+    throw new Error(text().renderFailed)
   } finally {
     image.width = thumb.width = 0
   }
