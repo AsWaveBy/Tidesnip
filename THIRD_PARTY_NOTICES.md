@@ -24,7 +24,7 @@ Vite's license file also includes notices for its bundled dependencies.
 
 ## PDF.js resources
 
-The build copies these resources and their license files unchanged from
+The build copies the resources in this table and their licenses unchanged from
 `node_modules/pdfjs-dist/` to `pdfjs/`. For each web path below, replace
 `pdfjs/` with `node_modules/pdfjs-dist/` to read the installed copy.
 
@@ -32,12 +32,30 @@ The build copies these resources and their license files unchanged from
 | --- | --- | --- |
 | Adobe character maps (CMaps) | Copyright 1990-2009 Adobe Systems Incorporated. All rights reserved. BSD 3-Clause | `pdfjs/cmaps/LICENSE` |
 | Foxit Type 1 fonts | Copyright 2014 PDFium Authors. All rights reserved. BSD 3-Clause | `pdfjs/standard_fonts/LICENSE_FOXIT` |
-| Liberation Sans 1.07.4 (TrueType) | Copyright © 2007-2011 Red Hat, Inc. All rights reserved. GNU GPL v2 with the exceptions and additional terms in the Liberation agreement | `pdfjs/standard_fonts/LICENSE_LIBERATION` |
 | `CGATS001Compat-v2-micro.icc` color profile | CC0 1.0 Universal | `pdfjs/iccs/LICENSE` |
 
-LIBERATION is a trademark of Red Hat, Inc. If you redistribute the fonts,
-review the agreement and GPL v2 section 3 for the applicable requirements
-on providing corresponding source code.
+### Liberation Sans 1.07.4
+
+Copyright © 2007-2011 Red Hat, Inc. All rights reserved. LIBERATION is a
+trademark of Red Hat, Inc. The fonts are distributed under GNU GPL v2 with
+the exceptions and additional terms in the Liberation agreement.
+
+Tidesnip skips the patched TrueType files in `pdfjs-dist`. It ships the
+unmodified Regular, Bold, Italic and Bold Italic faces from the
+[upstream binary release](https://dev-www.libreoffice.org/src/134d8262145fc793c6af494dcace3e71-liberation-fonts-ttf-1.07.4.tar.gz)
+and the [matching upstream source archive](https://deb.debian.org/debian/pool/main/f/fonts-liberation/fonts-liberation_1.07.4.orig.tar.gz).
+The build verifies both downloads against SHA-256 values in `build/fonts.ts`.
+
+The web build provides the following files free of charge at the same site.
+
+| File | Web path |
+| --- | --- |
+| Complete corresponding source, including the editable SFD files, Makefile and FontForge scripts | `licenses/fonts-liberation_1.07.4.orig.tar.gz` |
+| Liberation agreement and GNU GPL v2, from `License.txt` and `COPYING` | `pdfjs/standard_fonts/LICENSE_LIBERATION` |
+| SHA-256 checksums for all four fonts, the license and the source archive, with paths relative to the site root | `licenses/fonts.sha256` |
+
+When redistributing the web build, keep the corresponding source and license
+available with the fonts as required by the agreement and GNU GPL v2 section 3.
 
 ### WebAssembly and supporting JavaScript
 

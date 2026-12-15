@@ -4,7 +4,9 @@ English · [简体中文](./README.zh-CN.md)
 
 **Paste clips from several PDFs into your notes as one image. Each clip comes with a source label and page number.**
 
-Tidesnip runs locally in Edge or Chrome on Windows. The interface is in Simplified Chinese. No account is required, and Tidesnip never uploads your PDFs or clips.
+[Open the free public beta](https://tidesnip.aswaveby.com/) in desktop Edge or Chrome. No account or installation is required. The interface is in Simplified Chinese. Both browsers have been tested on Windows. macOS has not been verified.
+
+Your PDFs, clips and backups stay on your device. The browser requests static files from this site to load the app, prepare offline access and check for updates. The hosting provider can see these visits.
 
 ![Tidesnip showing two selected clips in the sidebar and the tide observations in the reader](./assets/workspace.png)
 
@@ -22,9 +24,22 @@ Now you can work out the tidal range from a single image. Subtract low tide from
 
 To see the context, click a card’s thumbnail or source. Allow file access if prompted. If the PDF has moved, drop the original back in to jump to the highlighted passage.
 
+## Move your library to the beta
+
+The beta and `http://localhost:4173/` have separate libraries, even on the same computer. Each browser profile has its own copy.
+
+1. In the original browser profile, save any pending clips in other tabs. Download unsaved images from older versions before closing them. If you don't see **备份与恢复** (Backup and restore), update the local app using the instructions below and reopen the original address.
+2. In **备份与恢复**, choose **备份摘录库** (Back up library). Keep the downloaded `.tidesnip` file private. It contains filenames, document fingerprints, clip images and their positions. It is unencrypted and excludes the original PDFs and file permissions.
+3. Open the [beta](https://tidesnip.aswaveby.com/) with an empty library. Before clipping anything, choose **备份与恢复 → 恢复摘录库** (Restore library) and select the backup. Restore only works in an empty library. Keep your original library and backup while you check the images, order and page numbers.
+4. To jump back to the source, select or drop the matching PDF the first time you open a clip from each document. You can view and export the clips without the PDF.
+
+## Work offline
+
+On the beta, open **离线使用** (Offline access) and stay connected until you see **离线资源已就绪**. You can then reopen the same address offline, clip new local PDFs, export and back up your library. If your browser offers installation, it is optional. When **新版就绪** appears, save your work and close other Tidesnip tabs before choosing **刷新到新版本**. Reopen the PDF after refreshing.
+
 ## Run locally
 
-Use desktop Edge or Chrome on Windows, with Node.js 24 and npm installed. Download and extract the source or clone the repository. Open PowerShell in the folder containing `package.json` and run these commands in order. The first install needs internet access.
+Use desktop Edge or Chrome on Windows, with Node.js 24 and npm installed. Download and extract the source or clone the repository. Open PowerShell in the folder containing `package.json` and run these commands in order. The first install and build need internet access for dependencies and the [original fonts and corresponding source](./THIRD_PARTY_NOTICES.md#liberation-sans-1074).
 
 ```powershell
 npm ci
@@ -37,7 +52,7 @@ Open [http://localhost:4173/](http://localhost:4173/) and keep PowerShell runnin
 
 ## Keep your clips
 
-- **Storage.** Your browser saves clips and source details locally in IndexedDB. Keep the original PDFs for jumping back. You can still preview and export saved clips without them. Clearing site data erases the library.
+- **Storage.** Your browser saves clips and source details locally in IndexedDB. Clearing site data erases the library and offline files. The browser may also reclaim storage. Back up important clips regularly.
 - **Undo.** `Delete` removes selected cards without confirmation. Press `Ctrl+Z` to undo captures and deletions, most recent first, before you refresh or close the tab.
 - **Export.** Choose **导出所选** for selected clips in the order you checked them, or **导出本书** for all clips from the open PDF in page order. Unzip the archive and open `Tidesnip.md` in a Markdown viewer, keeping `images/` alongside it. The ZIP includes original filenames and cannot restore the library. Review it before sharing.
 
@@ -52,6 +67,6 @@ Open [http://localhost:4173/](http://localhost:4173/) and keep PowerShell runnin
 
 ## Feedback and license
 
-Report problems in [GitHub Issues](https://github.com/AsWaveBy/Tidesnip/issues) with your browser version and steps to reproduce. Leave out textbooks, PDFs, clips, ZIPs, filenames and personal information.
+To send feedback, email [hello@aswaveby.com](mailto:hello@aswaveby.com) with your browser version and steps to reproduce. Leave out documents, clips, backups, filenames and personal information.
 
 Tidesnip’s source code is available under the [MIT License](./LICENSE). No trademark rights are granted. See [third-party notices](./THIRD_PARTY_NOTICES.md) for bundled components.

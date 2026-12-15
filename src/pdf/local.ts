@@ -92,6 +92,7 @@ export async function openPdf(file: File, report: (message: string) => void) {
   })
   const task = getDocument({
     worker: warmWorker(), range, rangeChunkSize: chunk, disableStream: true, disableAutoFetch: true,
+    enableXfa: false, useSystemFonts: true,
     cMapUrl: '/pdfjs/cmaps/', standardFontDataUrl: '/pdfjs/standard_fonts/',
     wasmUrl: '/pdfjs/wasm/', iccUrl: '/pdfjs/iccs/',
   })

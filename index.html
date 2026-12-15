@@ -23,6 +23,7 @@
     <aside aria-label="摘录栏">
       <header class="brand">
         <img src="/src/logo.svg" width="30" height="30" alt="">Tidesnip
+        <span class="beta">公测</span>
       </header>
       <div class="list-title">
         <h2>摘录 <span id="count">0</span></h2>
@@ -39,7 +40,14 @@
           <button id="export" title="导出所选 Markdown 和原图 ZIP"><svg class="icon"><use href="#save"/></svg>导出所选</button>
         </div>
       </section>
-      <footer><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></svg>摘录保存在本机浏览器</footer>
+      <footer>
+        <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></svg><span id="storage-note">摘录仅存此浏览器</span></div>
+        <div>
+          <button id="manage" aria-haspopup="dialog">备份与恢复</button>
+          <button id="offline-entry" aria-haspopup="dialog" hidden>离线使用</button>
+          <a href="mailto:hello@aswaveby.com" title="请勿附上文件或摘录">反馈</a>
+        </div>
+      </footer>
     </aside>
     <main>
       <header class="toolbar">
@@ -77,6 +85,7 @@
           <h2>拖入 PDF 开始阅读</h2>
           <p>框选多处内容，带着页码一次贴走</p>
           <button id="open" class="primary"><svg class="icon"><use href="#folder"/></svg>选择 PDF 文件</button>
+          <small>PDF 和摘录不会上传。清除网站数据前，请先备份摘录库。</small>
         </div>
       </section>
       <div id="reader" tabindex="0" aria-label="PDF 原文" hidden></div>
@@ -84,6 +93,39 @@
       <input type="file" id="file" accept=".pdf,application/pdf" hidden>
     </main>
     <div id="drop-hint" hidden>松手打开 PDF</div>
+    <dialog id="library-tools" aria-labelledby="tools-title">
+      <div>
+        <h2 id="tools-title">备份与恢复</h2>
+        <button id="tools-close" aria-label="关闭备份与恢复"><svg class="icon"><use href="#cross"/></svg></button>
+      </div>
+      <section>
+        <p>摘录只存在当前浏览器的这个网址下。更换网址、浏览器或用户配置时，先在原处备份，再到新地址的空库恢复。</p>
+        <p>请先保存其他标签页的摘录。旧版页面里未保存的图片需单独下载。</p>
+        <p id="storage-policy">清除网站数据会丢失摘录，请定期备份。</p>
+        <div class="tool-actions">
+          <button id="backup" class="primary"><svg class="icon"><use href="#save"/></svg>备份摘录库</button>
+          <button id="restore"><svg class="icon"><use href="#folder"/></svg>恢复摘录库</button>
+          <input type="file" id="backup-file" accept=".tidesnip" hidden>
+        </div>
+        <p id="transfer-state" role="status"></p>
+        <p>请妥善保管 .tidesnip 文件，内含文件名和图片，不含 PDF 原件和读取权限。恢复后首次回原页需重新选择原件。导出的 ZIP 不能用于恢复。</p>
+      </section>
+      <section id="offline-tools" hidden>
+        <h3>离线使用</h3>
+        <p id="offline-state" role="status"></p>
+        <div class="tool-actions">
+          <button id="install" hidden>安装 Tidesnip</button>
+          <button id="retry-offline" hidden>重新准备</button>
+          <button id="refresh" hidden>刷新到新版本</button>
+        </div>
+      </section>
+      <section class="privacy">
+        <h3>隐私与反馈</h3>
+        <p>网页只请求本站静态文件，包括离线准备和更新检查。托管方可看到访问记录。PDF、摘录和备份不会上传。</p>
+        <p>可自行发信至 <a href="mailto:hello@aswaveby.com">hello@aswaveby.com</a>，请勿附上资料或个人信息。</p>
+        <p>Liberation Sans 1.07.4 · <a href="/licenses/fonts-liberation_1.07.4.orig.tar.gz" download>完整字体源码</a> · <a href="/pdfjs/standard_fonts/LICENSE_LIBERATION" download>字体许可</a> · <a href="/licenses/fonts.sha256" download>校验值</a> · <a href="/THIRD_PARTY_NOTICES.md" download>第三方声明</a></p>
+      </section>
+    </dialog>
     <template id="card">
       <article role="listitem">
         <div class="source">

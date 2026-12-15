@@ -1,8 +1,11 @@
-import type { Clip, Images, Source } from '../contracts'
+import type { Clip, Images, LibrarySnapshot, Source } from '../contracts'
 
 type Metadata = Omit<Clip, 'source' | 'state'> & { sourceId: string; hidden?: true }
 
 const imageStores = ['thumbnail', 'png']
+const stores = ['sources', 'clips', ...imageStores, 'handles']
+const undoLock = 'tidesnip:undo'
+const captureLock = 'tidesnip:captures'
 let connection: Promise<IDBDatabase> | undefined
 
 function database(): Promise<IDBDatabase> {
@@ -50,6 +53,92 @@ function complete(tx: IDBTransaction) {
   })
 }
 
+export class LibraryConflict extends Error {
+  constructor() {
+    super('其他标签页已更改摘录库。请先下载本页需要保留的图片，确认后再刷新。')
+  }
+}
+
+// Check and mutate in the same transaction. Only metadata is loaded here.
+async function withRows<T>(
+  mode: 'readonly' | 'readwrite',
+  action: (tx: IDBTransaction, sources: Source[], rows: Metadata[]) => T,
+  signal?: AbortSignal,
+) {
+  const db = await database()
+  signal?.throwIfAborted()
+  const tx = db.transaction(stores, mode)
+  const sources: IDBRequest<Source[]> = tx.objectStore('sources').getAll()
+  const rows: IDBRequest<Metadata[]> = tx.objectStore('clips').getAll()
+  let result: T
+  let failure: unknown
+  rows.onsuccess = () => {
+    try {
+      result = action(tx, sources.result, rows.result)
+    } catch (cause) {
+      // Even a synchronous exception after the first successful add must roll back.
+      failure = cause
+      tx.abort()
+    }
+  }
+  const cancel = () => {
+    try { tx.abort() } catch { /* Already committed. The caller will delete the clip. */ }
+  }
+  signal?.addEventListener('abort', cancel)
+  try {
+    await complete(tx)
+    return result!
+  } catch (cause) {
+    throw failure ?? cause
+  } finally {
+    signal?.removeEventListener('abort', cancel)
+  }
+}
+
+// Other tabs must not import over captures still in memory, or purge rows
+// while this tab can undo a deletion. The browser releases locks on close.
+export async function protectChanges(kind: 'undo' | 'capture') {
+  if (!navigator.locks) return () => {}
+  return new Promise<() => void>((resolve, reject) => {
+    navigator.locks.request(kind === 'undo' ? undoLock : captureLock, { mode: 'shared' }, () =>
+      new Promise<void>(release => resolve(release))).catch(reject)
+  })
+}
+
+// Old tabs could independently assign the same order. Preserve the original
+// IndexedDB string key order on reload, undo and export.
+export function compareClips(a: Clip, b: Clip) {
+  return a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+}
+
+function sameSource(a: Source | undefined, b: Source) {
+  return a?.id === b.id && a.name === b.name && a.code === b.code && a.size === b.size
+    && a.pages === b.pages && a.fingerprint === b.fingerprint
+}
+
+function checkClip(row: Metadata | undefined, clip: Clip, hidden = false) {
+  if (!row || !!row.hidden !== hidden || row.sourceId !== clip.source.id ||
+      row.page !== clip.page || row.order !== clip.order || row.width !== clip.width ||
+      row.height !== clip.height || row.rect.x !== clip.rect.x || row.rect.y !== clip.rect.y ||
+      row.rect.width !== clip.rect.width || row.rect.height !== clip.rect.height) {
+    throw new LibraryConflict()
+  }
+}
+
+function checkCurrent(sources: Source[], rows: Metadata[], expected: ReadonlySet<Clip>) {
+  const visible = new Map(rows.filter(row => !row.hidden).map(row => [row.id, row]))
+  if (visible.size !== expected.size) throw new LibraryConflict()
+  const byId = new Map(sources.map(source => [source.id, source]))
+  for (const clip of expected) {
+    checkClip(visible.get(clip.id), clip)
+    if (!sameSource(byId.get(clip.source.id), clip.source)) throw new LibraryConflict()
+  }
+}
+
+function deleteClip(tx: IDBTransaction, id: string) {
+  for (const name of ['clips', ...imageStores]) tx.objectStore(name).delete(id)
+}
+
 export async function restore() {
   const db = await database()
   const tx = db.transaction(['sources', 'clips', 'handles'])
@@ -72,7 +161,7 @@ export async function restore() {
     if (!source) throw new Error('找不到摘录对应的来源。')
     restored.push({ ...clip, source, state: 'saved' })
   }
-  restored.sort((a, b) => a.order - b.order)
+  restored.sort(compareClips)
 
   const handles = new Map<string, FileSystemFileHandle>()
   for (let i = 0; i < handleKeys.result.length; i++) {
@@ -87,87 +176,77 @@ export async function restore() {
   const emptySourceIds = sources.result.filter(source => !activeSources.has(source.id)).map(source => source.id)
   const staleHandleKeys = handleKeys.result.filter(key => typeof key !== 'string' || !activeSources.has(key))
 
-  if (!hiddenIds.length && !emptySourceIds.length && !staleHandleKeys.length) {
-    return { sources: sources.result, clips: restored, handles }
+  for (const id of handles.keys()) if (!activeSources.has(id)) handles.delete(id)
+  let cleaned = false
+  if (navigator.locks && (hiddenIds.length || emptySourceIds.length || staleHandleKeys.length)) {
+    try {
+      cleaned = await navigator.locks.request(undoLock, { ifAvailable: true }, async lock => {
+        if (!lock) return false
+        return withRows('readwrite', (clean, currentSources, rows) => {
+          checkCurrent(currentSources, rows, new Set(restored))
+          const hidden = new Set(rows.filter(row => row.hidden).map(row => row.id))
+          if (hidden.size !== hiddenIds.length || hiddenIds.some(id => !hidden.has(id))) return false
+          for (const id of hiddenIds) deleteClip(clean, id)
+          for (const id of emptySourceIds) clean.objectStore('sources').delete(id)
+          for (const key of staleHandleKeys) clean.objectStore('handles').delete(key)
+          return true
+        })
+      })
+    } catch { /* Without a lock or a successful recheck, defer cleanup to another startup. */ }
   }
 
-  try {
-    const clean = db.transaction(['sources', 'clips', ...imageStores, 'handles'], 'readwrite')
-    const sourceStore = clean.objectStore('sources')
-    for (const id of emptySourceIds) sourceStore.delete(id)
-    for (const id of hiddenIds) {
-      for (const name of ['clips', ...imageStores]) clean.objectStore(name).delete(id)
-    }
-    const cleanHandles = clean.objectStore('handles')
-    for (const key of new Set<IDBValidKey>([...emptySourceIds, ...staleHandleKeys])) {
-      cleanHandles.delete(key)
-    }
-    await complete(clean)
-  } catch {
-    return { sources: sources.result, clips: restored, handles }
-  }
-
-  const keptSources = sources.result.filter(source => activeSources.has(source.id))
-  const keptHandles = new Map<string, FileSystemFileHandle>()
-  for (const [id, handle] of handles) {
-    if (activeSources.has(id)) keptHandles.set(id, handle)
-  }
-  return { sources: keptSources, clips: restored, handles: keptHandles }
+  let lastOrder = restored.at(-1)?.order ?? 0
+  if (!cleaned) for (const row of clips.result) lastOrder = Math.max(lastOrder, row.order)
+  const kept = cleaned ? sources.result.filter(source => activeSources.has(source.id)) : sources.result
+  return { sources: kept, clips: restored, handles, lastOrder }
 }
 
-export async function save(clip: Clip, images: Images, signal: AbortSignal) {
-  const db = await database()
-  signal.throwIfAborted()
+function metadata(clip: Clip): Metadata {
   const { id, source, page, rect, order, width, height } = clip
-  const metadata: Metadata = { id, sourceId: source.id, page, rect, order, width, height }
-  const tx = db.transaction(['sources', 'clips', ...imageStores], 'readwrite')
-  try {
-    tx.objectStore('sources').put(source)
-    tx.objectStore('clips').add(metadata)
-    tx.objectStore('thumbnail').add(images.thumbnail, id)
-    tx.objectStore('png').add(images.png, id)
-  } catch (cause) {
-    // Synchronous clone errors must also roll back earlier requests.
-    tx.abort()
-    throw cause
-  }
-  const cancel = () => {
-    try { tx.abort() } catch { /* Already committed. The caller will delete the clip. */ }
-  }
-  signal.addEventListener('abort', cancel)
-  try {
-    await complete(tx)
-  } finally {
-    signal.removeEventListener('abort', cancel)
-  }
+  return { id, sourceId: source.id, page, rect, order, width, height }
 }
 
-export async function remove(id: string) {
-  const db = await database()
-  const tx = db.transaction(['clips', ...imageStores], 'readwrite')
-  for (const name of ['clips', ...imageStores]) tx.objectStore(name).delete(id)
-  await complete(tx)
+function addClip(tx: IDBTransaction, clip: Clip, images: Images) {
+  tx.objectStore('clips').add(metadata(clip))
+  tx.objectStore('thumbnail').add(images.thumbnail, clip.id)
+  tx.objectStore('png').add(images.png, clip.id)
 }
 
-export async function setHidden(ids: readonly string[], hidden: boolean) {
-  if (!ids.length) return
-  const db = await database()
-  const tx = db.transaction('clips', 'readwrite')
-  const store = tx.objectStore('clips')
-  for (const id of ids) {
-    const request: IDBRequest<Metadata | undefined> = store.get(id)
-    request.onsuccess = () => {
-      const row = request.result
-      if (!row) return
-      if (hidden) {
-        row.hidden = true
-      } else {
-        delete row.hidden
-      }
-      store.put(row)
+export function save(clip: Clip, images: Images, signal: AbortSignal, saved: ReadonlySet<Clip>) {
+  return withRows('readwrite', (tx, sources, rows) => {
+    checkCurrent(sources, rows, saved)
+    const current = sources.find(source => source.id === clip.source.id)
+    if (!current) tx.objectStore('sources').add(clip.source)
+    else if (!sameSource(current, clip.source)) throw new LibraryConflict()
+    addClip(tx, clip, images)
+  }, signal)
+}
+
+export function remove(clip: Clip) {
+  return withRows('readwrite', (tx, sources, rows) => {
+    checkClip(rows.find(row => row.id === clip.id), clip)
+    const id = clip.source.id
+    if (!sameSource(sources.find(source => source.id === id), clip.source)) throw new LibraryConflict()
+    deleteClip(tx, clip.id)
+    if (!rows.some(row => row.sourceId === id && row.id !== clip.id)) {
+      tx.objectStore('sources').delete(id)
+      tx.objectStore('handles').delete(id)
     }
-  }
-  await complete(tx)
+  })
+}
+
+export function setHidden(clips: readonly Clip[], hidden: boolean) {
+  return withRows('readwrite', (tx, sources, rows) => {
+    const byId = new Map(rows.map(row => [row.id, row]))
+    const bySource = new Map(sources.map(source => [source.id, source]))
+    for (const clip of clips) {
+      checkClip(byId.get(clip.id), clip, !hidden)
+      if (!sameSource(bySource.get(clip.source.id), clip.source)) throw new LibraryConflict()
+      const row = metadata(clip)
+      if (hidden) row.hidden = true
+      tx.objectStore('clips').put(row)
+    }
+  })
 }
 
 export async function readImage(id: string, kind: 'png' | 'thumbnail'): Promise<Blob> {
@@ -179,11 +258,13 @@ export async function readImage(id: string, kind: 'png' | 'thumbnail'): Promise<
   return request.result
 }
 
-export async function saveHandle(sourceId: string, handle: FileSystemFileHandle) {
-  const db = await database()
-  const tx = db.transaction('handles', 'readwrite')
-  tx.objectStore('handles').put(handle, sourceId)
-  await complete(tx)
+export function saveHandle(source: Source, handle: FileSystemFileHandle) {
+  return withRows('readwrite', (tx, sources, rows) => {
+    if (sameSource(sources.find(item => item.id === source.id), source)
+        && rows.some(row => row.sourceId === source.id && !row.hidden)) {
+      tx.objectStore('handles').put(handle, source.id)
+    }
+  })
 }
 
 export async function removeHandle(sourceId: string) {
@@ -191,4 +272,97 @@ export async function removeHandle(sourceId: string) {
   const tx = db.transaction('handles', 'readwrite')
   tx.objectStore('handles').delete(sourceId)
   await complete(tx)
+}
+
+export async function readSnapshot(
+  clips: readonly Clip[], unsaved: ReadonlyMap<string, Images>, failedUndo: ReadonlySet<Clip>,
+): Promise<LibrarySnapshot> {
+  if (navigator.locks) {
+    const { held = [], pending = [] } = await navigator.locks.query()
+    const captures = [...held, ...pending].filter(lock => lock.name === captureLock)
+    if (captures.length > (unsaved.size || failedUndo.size ? 1 : 0)) {
+      throw new Error('其他标签页有正在生成或未保存的摘录。请先在该页面保存或下载图片，当前未生成备份。')
+    }
+  }
+  const sources = new Map<string, Source>()
+  let unreadable: Error | undefined
+  const cards = await withRows('readonly', (tx, stored, rows) => {
+    checkCurrent(stored, rows, new Set(clips.filter(clip => clip.state === 'saved')))
+    if (failedUndo.size) {
+      const byId = new Map(rows.map(row => [row.id, row]))
+      for (const clip of failedUndo) checkClip(byId.get(clip.id), clip, true)
+    }
+    return clips.map(clip => {
+      const { source, page, id } = clip
+      sources.set(source.id, source)
+      const read = (kind: 'png' | 'thumbnail') => {
+        const label = kind === 'png' ? '清晰图' : '缩略图'
+        const failure = () => new Error(`${source.code} 第 ${page} 页的${label}无法读取，未生成备份。`)
+        const memory = unsaved.get(id)?.[kind]
+        const request = clip.state === 'saved' || failedUndo.has(clip) ? tx.objectStore(kind).get(id) : undefined
+        if (request) request.onerror = () => { unreadable ??= failure() }
+        return (): Blob => {
+          const image: unknown = request ? request.result : memory
+          if (!(image instanceof Blob) || !image.size) throw failure()
+          return image
+        }
+      }
+      return { row: metadata(clip), png: read('png'), thumbnail: read('thumbnail') }
+    })
+  }).catch(cause => {
+    if (failedUndo.size) throw unreadable ?? new Error('撤销的摘录尚未保存，备份未完成。请勿刷新，先导出所需图片。')
+    if (cause instanceof LibraryConflict) throw cause
+    throw unreadable ?? new Error('无法完整读取摘录库，未生成备份。')
+  })
+  return {
+    sources: [...sources.values()],
+    clips: cards.map(({ row, png, thumbnail }) => ({ ...row, png: png(), thumbnail: thumbnail() })),
+  }
+}
+
+const noSpace = '浏览器可用空间不足，请腾出空间后再恢复。'
+
+export async function importEmpty(sources: Source[], clips: Clip[], images: Images[]) {
+  if (navigator.storage?.estimate) {
+    const { quota, usage } = await navigator.storage.estimate().catch(() => {
+      throw new Error('无法检查浏览器可用空间，请检查站点存储权限。')
+    })
+    const bytes = images.reduce((total, clip) => total + clip.png.size + clip.thumbnail.size, 0)
+    if (quota !== undefined && usage !== undefined && bytes > quota - usage) throw new Error(noSpace)
+  }
+
+  if (!navigator.locks) return commitImport(sources, clips, images)
+  await navigator.locks.request(captureLock, { ifAvailable: true }, async lock => {
+    if (!lock) throw new Error('其他标签页有正在处理或未保存的摘录。请先检查这些内容，再恢复备份。')
+    await commitImport(sources, clips, images)
+  })
+}
+
+async function commitImport(sources: Source[], clips: Clip[], images: Images[]) {
+  // Wait for the last count inside its success event. No asynchronous gap
+  // between checking all five stores and inserting the validated backup.
+  const db = await database()
+  const tx = db.transaction(stores, 'readwrite')
+  const counts = stores.map(name => tx.objectStore(name).count())
+  let failure: unknown
+  counts.at(-1)!.onsuccess = () => {
+    try {
+      if (counts.some(count => count.result !== 0)) {
+        throw new Error('本地库仍有数据或已被其他标签页更改。请先核对其他页面的摘录和可撤销的删除，确认后再试。')
+      }
+      for (const source of sources) tx.objectStore('sources').add(source)
+      for (const [i, clip] of clips.entries()) addClip(tx, clip, images[i])
+    } catch (cause) {
+      failure = cause
+      tx.abort()
+    }
+  }
+  try {
+    await complete(tx)
+  } catch (cause) {
+    const reason = failure ?? cause
+    if (reason instanceof Error && reason.name === 'QuotaExceededError') throw new Error(noSpace)
+    if (reason instanceof Error && !(reason instanceof DOMException)) throw reason
+    throw new Error('恢复中断，未写入摘录。请检查浏览器存储权限和可用空间。')
+  }
 }

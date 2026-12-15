@@ -2,8 +2,11 @@ import type { Clip, Reader, Source } from './contracts'
 import { openLibrary } from './library'
 import { copyLongImage, download, exportZip } from './output'
 import { cardList, el, notice, returnHint, showBook } from './view'
+import { libraryTools } from './beta'
+import { startOffline } from './offline'
 
 const scroller = el<HTMLElement>('reader')
+const tools = el<HTMLDialogElement>('library-tools')
 const picker = el<HTMLInputElement>('file')
 const pageBox = el<HTMLInputElement>('page')
 let book: { reader: Reader; source: Source } | undefined
@@ -18,6 +21,24 @@ let editingPage = false
 let zoom = 100
 
 const library = await openLibrary(update, notice)
+startOffline(libraryTools(library, {
+  busy: () => changing || exporting,
+  hasBook: () => !!book,
+  async backup() {
+    const data = await library.snapshot()
+    const { encodeBackup } = await import('./backup')
+    const file = await encodeBackup(data)
+    download(file, `Tidesnip-${new Date().toISOString().slice(0, 10)}.tidesnip`)
+    return data.clips.length
+  },
+  async restore(file) {
+    const { decodeBackup } = await import('./backup')
+    const data = await decodeBackup(file)
+    await library.importSnapshot(data)
+    notice()
+    return data.clips.length
+  },
+}))
 const renderCards = cardList(library, {
   jump(clip) {
     if (changing) return
@@ -45,7 +66,7 @@ function setTarget(clip?: Clip, remembered = false) {
 // Permission must be requested while this click still counts as user activation.
 async function reopen(clip: Clip, handle: FileSystemFileHandle) {
   const ticket = ++reopening
-  const stale = () => ticket !== reopening || target !== clip
+  const stale = () => ticket !== reopening || target !== clip || tools.open
   warm()
   let reason: string
   try {
@@ -128,6 +149,7 @@ function forgetBook() {
 type PendingHandle = FileSystemFileHandle | Promise<FileSystemFileHandle | undefined>
 
 async function changeBook(file?: File, handle?: PendingHandle) {
+  if (tools.open) return
   if (changing) return notice('正在切换文件，请稍候')
   if (file && /\.pptx?$/i.test(file.name)) return notice('请先在 PowerPoint 中导出 PDF，再拖入这里')
   if (file && !/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
@@ -152,7 +174,7 @@ async function changeBook(file?: File, handle?: PendingHandle) {
     const reader = candidate = await openReader(file, {
       position,
       capture(location, render) {
-        if (book && !changing) library.capture(book.source, location, render)
+        if (book && !changing && !tools.open) library.capture(book.source, location, render)
       },
       error(message) {
         if (book?.reader === reader && !scroller.firstElementChild) forgetBook()
@@ -230,6 +252,7 @@ el('cancel').onclick = () => { setTarget(); notice() }
 el('close').onclick = () => changeBook()
 document.ondragover = event => {
   event.preventDefault()
+  if (tools.open) return
   if (event.dataTransfer?.types.includes('Files')) {
     warm()
     event.dataTransfer.dropEffect = 'copy'
@@ -240,6 +263,7 @@ document.ondragleave = event => { if (!event.relatedTarget) el('drop-hint').hidd
 document.ondrop = event => {
   event.preventDefault()
   el('drop-hint').hidden = true
+  if (tools.open) return
   const transfer = event.dataTransfer
   if (!transfer?.files.length) return
   const items = [...transfer.items].filter(item => item.kind === 'file')
@@ -297,17 +321,18 @@ el('snip').onclick = () => captureMode(!capturing)
 el('undo').onclick = undo
 el('remove').onclick = remove
 el('clear').onclick = () => library.clearSelection()
+if (/Mac/.test(navigator.platform)) el('undo').title = '撤销上一步 (⌘Z)'
 document.addEventListener('keydown', event => {
-  if (event.isComposing || event.altKey || event.metaKey || event.defaultPrevented ||
+  if (event.isComposing || event.altKey || event.defaultPrevented || tools.open ||
     el<HTMLDialogElement>('preview').open ||
     (event.target instanceof Element && event.target.closest('input:not([type=checkbox]),textarea,select,[contenteditable]'))) return
-  if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'z' && library.canUndo) {
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z' && library.canUndo) {
     event.preventDefault()
     if (!event.repeat) undo()
-  } else if (event.key === 'Delete' && !event.ctrlKey && !event.shiftKey && library.selected.length) {
+  } else if (event.key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.shiftKey && library.selected.length) {
     event.preventDefault()
     if (!event.repeat) remove()
-  } else if (book && !event.ctrlKey && !changing) {
+  } else if (book && !event.ctrlKey && !event.metaKey && !changing) {
     if (event.key.toLowerCase() === 's') captureMode(true)
     if (event.key === 'Escape') captureMode(false)
   }

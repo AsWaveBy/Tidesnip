@@ -1,7 +1,10 @@
-import type { Clip, Images, OpenLibrary, RenderClip, Source } from './contracts'
-import { readImage, remove, removeHandle, restore, save, saveHandle, setHidden } from './storage/indexed-db'
+import type { Clip, Images, PortableLibrary, RenderClip } from './contracts'
+import {
+  compareClips, importEmpty, LibraryConflict, protectChanges, readImage, readSnapshot, remove, removeHandle,
+  restore, save, saveHandle, setHidden,
+} from './storage/indexed-db'
 
-type RemoveEntry = { kind: 'remove'; clips: Clip[]; picked: Clip[] }
+type RemoveEntry = { kind: 'remove'; clips: Clip[]; release?: () => void }
 type UndoEntry = { kind: 'capture'; clip: Clip } | RemoveEntry
 
 function sourceCode(index: number) {
@@ -13,19 +16,20 @@ function sourceCode(index: number) {
   return code
 }
 
-export const openLibrary: OpenLibrary = async (changed, error) => {
-  const { sources, clips, handles } = await restore().catch(() => {
+export async function openLibrary(changed: () => void, error: (message: string) => void): Promise<PortableLibrary> {
+  const initial = await restore().catch(() => {
     error('暂时无法读取本地摘录。仍可截取，请在关闭前导出未保存的图片。')
-    return {
-      sources: [] as Source[],
-      clips: [] as Clip[],
-      handles: new Map<string, FileSystemFileHandle>(),
-    }
   })
+  let sources = initial?.sources ?? []
+  let clips = initial?.clips ?? []
+  // The visible list changes immediately. This set follows committed writes
+  // in queue order so a change in another tab cannot be mistaken for ours.
+  let saved = new Set(clips)
+  const handles = initial?.handles ?? new Map<string, FileSystemFileHandle>()
   const pendingHandles = new Set<string>()
-  let nextOrder = (clips.at(-1)?.order ?? 0) + 1
+  let nextOrder = (initial?.lastOrder ?? 0) + 1
   // Opening a book without capturing anything can leave gaps in the saved codes.
-  const restoredCodes = new Set(sources.map(source => source.code))
+  let restoredCodes = new Set(sources.map(source => source.code))
   let nextCode = 0
   const history: UndoEntry[] = []
   const selection = new Map<string, Clip>()
@@ -40,6 +44,9 @@ export const openLibrary: OpenLibrary = async (changed, error) => {
   const pending = new Set<Promise<void>>()
   let queue = Promise.resolve()
   let writes = Promise.resolve()
+  let importing = false
+  const failedUndo = new Map<Clip, RemoveEntry>()
+  let captureLock: Promise<() => void> | undefined
 
   function track(task: Promise<void>) {
     const done = task.catch(() => error('摘录处理失败，请检查卡片状态。'))
@@ -50,6 +57,27 @@ export const openLibrary: OpenLibrary = async (changed, error) => {
 
   function enqueueWrite(task: () => Promise<void>) {
     writes = track(writes.then(task))
+    return writes
+  }
+
+  async function settle() {
+    while (pending.size) await Promise.all(pending)
+  }
+
+  function syncCaptureLock() {
+    if (jobs.size || unsaved.size || failedUndo.size) {
+      captureLock ??= protectChanges('capture').catch(() => () => {})
+    } else {
+      void captureLock?.then(release => release())
+      captureLock = undefined
+    }
+  }
+
+  function finishUndo(clip: Clip) {
+    const entry = failedUndo.get(clip)
+    if (!entry) return
+    failedUndo.delete(clip)
+    if (!entry.clips.some(item => failedUndo.has(item))) entry.release?.()
   }
 
   function discard(clip: Clip) {
@@ -65,6 +93,8 @@ export const openLibrary: OpenLibrary = async (changed, error) => {
     selection.delete(clip.id)
     if (anchor === clip) anchor = undefined
     unsaved.delete(clip.id)
+    finishUndo(clip)
+    syncCaptureLock()
   }
 
   function applySelection(next: Clip[], nextAnchor: Clip | undefined) {
@@ -119,16 +149,25 @@ export const openLibrary: OpenLibrary = async (changed, error) => {
   }
 
   function restoreRemoved(entry: RemoveEntry) {
-    clips.push(...entry.clips)
-    clips.sort((a, b) => a.order - b.order)
-    for (const clip of entry.picked) selection.set(clip.id, clip)
-    const savedIds = entry.clips.filter(clip => clip.state === 'saved').map(clip => clip.id)
-    if (savedIds.length) {
+    for (const clip of entry.clips) clips.push(clip)
+    clips.sort(compareClips)
+    for (const clip of entry.clips) selection.set(clip.id, clip)
+    const stored = entry.clips.filter(clip => clip.state === 'saved')
+    if (stored.length) {
       enqueueWrite(async () => {
+        if (!entry.release) return // The corresponding hide failed.
         try {
-          await setHidden(savedIds, false)
+          await setHidden(stored, false)
+          for (const clip of stored) saved.add(clip)
+          entry.release()
         } catch {
-          error('本地恢复失败，刷新后这些摘录会消失。请在关闭前导出，或检查浏览器存储权限。')
+          for (const clip of stored) {
+            failedUndo.set(clip, entry)
+            clip.state = 'unsaved'
+          }
+          syncCaptureLock()
+          changed()
+          error(`撤销的 ${stored.length} 张摘录未保存。请勿刷新，先备份或下载标为未保存的图片，再重试。`)
         }
       })
     }
@@ -137,13 +176,15 @@ export const openLibrary: OpenLibrary = async (changed, error) => {
 
   async function erase(clip: Clip) {
     try {
-      await remove(clip.id)
-    } catch {
+      await remove(clip)
+      saved.delete(clip)
+      if (handles.has(clip.source.id)) pendingHandles.add(clip.source.id)
+    } catch (cause) {
       // Keep the list honest if the browser could not delete a committed row.
       clips.push(clip)
-      clips.sort((a, b) => a.order - b.order)
+      clips.sort(compareClips)
       changed()
-      error('本地删除失败，已保留这张摘录。请检查浏览器存储权限后再撤销。')
+      error(cause instanceof LibraryConflict ? cause.message : '本地删除失败，已保留这张摘录。请检查浏览器存储权限后再撤销。')
     }
   }
 
@@ -161,43 +202,106 @@ export const openLibrary: OpenLibrary = async (changed, error) => {
     if (signal.aborted) return
     clip.width = images.width
     clip.height = images.height
-    try {
-      await save(clip, images, signal)
-    } catch {
-      if (signal.aborted) return
-      clip.state = 'unsaved'
-      unsaved.set(clip.id, images)
-      error('摘录未保存。请检查浏览器存储权限和可用空间后重试，或在关闭前下载。')
-      return
-    }
-    clip.state = 'saved'
-    unsaved.delete(clip.id)
-    // Undo can land between the database commit and its completion event.
-    if (signal.aborted) {
-      await erase(clip)
-      return
-    }
-    if (pendingHandles.delete(clip.source.id)) {
-      const handle = handles.get(clip.source.id)
-      if (handle) void saveHandle(clip.source.id, handle).catch(() => {})
-    }
+    await enqueueWrite(async () => {
+      try {
+        if (!initial) throw new Error()
+        await save(clip, images, signal, saved)
+      } catch (cause) {
+        if (signal.aborted) return
+        clip.state = 'unsaved'
+        unsaved.set(clip.id, images)
+        if (!initial) error('原有摘录库读取失败。请下载本页未保存的图片，再刷新页面。')
+        else error(cause instanceof LibraryConflict ? cause.message :
+          '摘录未保存。请检查浏览器存储权限和可用空间后重试，或在关闭前下载。')
+        return
+      }
+      clip.state = 'saved'
+      saved.add(clip)
+      unsaved.delete(clip.id)
+      // Undo can land between the database commit and its completion event.
+      if (signal.aborted) return erase(clip)
+      if (pendingHandles.delete(clip.source.id)) {
+        const handle = handles.get(clip.source.id)
+        if (handle) await saveHandle(clip.source, handle).catch(() => {})
+      }
+    })
   }
 
   function enqueue(clip: Clip, render: RenderClip) {
     const job = new AbortController()
     jobs.set(clip.id, job)
+    syncCaptureLock()
     // Only one high-resolution render may allocate a canvas at a time.
     queue = track(queue.then(() => generate(clip, render, job.signal)).finally(() => {
       jobs.delete(clip.id)
+      syncCaptureLock()
       if (!job.signal.aborted) changed()
     }))
   }
 
   return {
-    clips,
+    get clips() { return clips },
+    readable: !!initial,
+    get dirty() { return !!(pending.size || unsaved.size || importing || failedUndo.size) },
+    async snapshot() {
+      if (!initial) throw new Error('无法读取原有摘录库。请先下载本页未保存的图片，再刷新重试。')
+      if (importing) throw new Error('正在恢复摘录，请稍后再备份。')
+      const expected = [...clips]
+      await settle()
+      const failed = expected.find(clip => clip.state === 'pending')
+      if (failed) throw new Error(`${failed.source.code} 第 ${failed.page} 页的摘录未生成，未完成备份。`)
+      const data = await readSnapshot(clips, unsaved, new Set(failedUndo.keys()))
+      if (!data.clips.length) throw new Error('还没有可备份的摘录。')
+      return data
+    },
+    async importSnapshot(data) {
+      if (!initial) throw new Error('无法确认本地库是否为空。请检查浏览器存储权限，刷新后再恢复。')
+      if (importing || pending.size || drag) throw new Error('请等待当前操作结束后再恢复。')
+      if (unsaved.size || failedUndo.size) throw new Error('有未保存的摘录，请先下载图片或备份，暂时无法恢复。')
+      if (clips.length) throw new Error('仅能恢复到空库，已有摘录不会被覆盖。')
+      if (history.length) throw new Error('还有可撤销的删除。请先撤销，或确认不再需要后刷新页面。')
+      if (!data.clips.length) throw new Error('备份中没有可恢复的摘录。')
+
+      // Fresh local keys keep undo and file handles in older tabs from
+      // targeting a restored copy. Index suffixes preserve tied order values.
+      const importedSources = data.sources.map(({ name, code, fingerprint, pages, size }) =>
+        ({ id: crypto.randomUUID(), name, code, fingerprint, pages, size }))
+      const byId = new Map(data.sources.map((source, i) => [source.id, importedSources[i]]))
+      if (byId.size !== data.sources.length || new Set(data.clips.map(clip => clip.id)).size !== data.clips.length) {
+        throw new Error('备份中的来源或摘录编号重复，无法恢复。')
+      }
+      const prefix = crypto.randomUUID()
+      const digits = String(data.clips.length).length
+      const restored: Clip[] = data.clips.map(({ sourceId, page, rect, order, width, height }, i) => {
+        const source = byId.get(sourceId)
+        if (!source) throw new Error('备份中的摘录缺少来源，无法恢复。')
+        const id = `${prefix}-${String(i).padStart(digits, '0')}`
+        return { id, source, page, rect, order, width, height, state: 'saved' }
+      })
+      const restoredSaved = new Set(restored)
+      const codes = new Set(data.sources.map(source => source.code))
+      importing = true
+      try {
+        await importEmpty(importedSources, restored, data.clips)
+        sources = importedSources
+        clips = restored
+        saved = restoredSaved
+        restoredCodes = codes
+        nextCode = 0
+        nextOrder = restored.at(-1)!.order + 1
+        handles.clear()
+        pendingHandles.clear()
+        selection.clear()
+        anchor = undefined
+      } finally {
+        importing = false
+      }
+      changed()
+    },
     get selected() { return [...selection.values()] },
     get canUndo() { return history.length > 0 },
     sourceFor({ name, size, pages, fingerprint }) {
+      if (importing) throw new Error('正在恢复摘录，请稍后再打开原件。')
       const matches = sources.filter(source =>
         source.fingerprint === fingerprint && source.size === size && source.pages === pages)
       if (matches.length > 1) throw new Error('有多个来源与此文件相符，无法自动定位原文。')
@@ -209,6 +313,7 @@ export const openLibrary: OpenLibrary = async (changed, error) => {
       return source
     },
     capture(source, { page, rect }, render) {
+      if (importing || !sources.includes(source)) return error('请在恢复结束后重新打开原件再摘录。')
       const clip: Clip = {
         id: crypto.randomUUID(), source, page, rect, order: nextOrder++,
         width: 0, height: 0, state: 'pending',
@@ -219,21 +324,21 @@ export const openLibrary: OpenLibrary = async (changed, error) => {
       changed()
     },
     undo() {
-      if (drag) return
+      if (drag || importing) return
       const entry = history.pop()
       if (!entry) return
       if (entry.kind === 'capture') {
         const { clip } = entry
         jobs.get(clip.id)?.abort()
         discard(clip)
-        if (clip.state === 'saved') track(erase(clip))
+        if (clip.state === 'saved') enqueueWrite(() => erase(clip))
         changed()
       } else {
         restoreRemoved(entry)
       }
     },
     removeSelected() {
-      if (drag) return undefined
+      if (drag || importing) return undefined
       const picked = [...selection.values()].filter(clip => clip.state !== 'pending' && !jobs.has(clip.id))
       if (!picked.length) return undefined
       const removed = new Set(picked)
@@ -244,29 +349,31 @@ export const openLibrary: OpenLibrary = async (changed, error) => {
       clips.length = write
       for (const clip of picked) selection.delete(clip.id)
       if (anchor && removed.has(anchor)) anchor = undefined
-      const entry: RemoveEntry = { kind: 'remove', clips: picked, picked }
+      const entry: RemoveEntry = { kind: 'remove', clips: picked }
       history.push(entry)
       changed()
-      const savedIds = picked.filter(clip => clip.state === 'saved').map(clip => clip.id)
-      if (savedIds.length) {
+      const stored = picked.filter(clip => clip.state === 'saved')
+      if (stored.length) {
         enqueueWrite(async () => {
           try {
-            await setHidden(savedIds, true)
-          } catch {
+            entry.release = await protectChanges('undo')
+            await setHidden(stored, true)
+            for (const clip of stored) saved.delete(clip)
+          } catch (cause) {
+            entry.release?.()
+            entry.release = undefined
             const index = history.indexOf(entry)
             if (index === -1) return
             history.splice(index, 1)
-            clips.push(...entry.clips)
-            clips.sort((a, b) => a.order - b.order)
-            changed()
-            error('本地删除失败，已保留这些摘录。请检查浏览器存储权限后重试。')
+            restoreRemoved(entry)
+            error(cause instanceof LibraryConflict ? cause.message : '本地删除失败，已保留这些摘录。请检查浏览器存储权限后重试。')
           }
         })
       }
       return {
         count: picked.length,
         restore() {
-          if (drag) return
+          if (drag || importing) return
           const index = history.indexOf(entry)
           if (index === -1) return
           history.splice(index, 1)
@@ -275,13 +382,32 @@ export const openLibrary: OpenLibrary = async (changed, error) => {
       }
     },
     retry(id) {
+      if (importing || jobs.has(id)) return
       const images = unsaved.get(id)
       const clip = clips.find(item => item.id === id)
-      if (images && clip && !jobs.has(id)) enqueue(clip, async () => images)
+      if (!clip) return
+      if (images) return enqueue(clip, async () => images)
+      if (!failedUndo.has(clip)) return
+      const job = new AbortController()
+      jobs.set(id, job)
+      enqueueWrite(async () => {
+        try {
+          if (job.signal.aborted) return
+          await setHidden([clip], false)
+          finishUndo(clip)
+          saved.add(clip)
+          clip.state = 'saved'
+          if (job.signal.aborted) await erase(clip)
+        } catch {
+          error('这张摘录仍未保存。请勿刷新，先备份或下载图片。')
+        } finally {
+          jobs.delete(id)
+          syncCaptureLock()
+          changed()
+        }
+      })
     },
-    async settle() {
-      while (pending.size) await Promise.all(pending)
-    },
+    settle,
     toggle(id, shift) {
       const clip = clips.find(item => item.id === id)
       if (!clip || clip.state === 'pending') return
@@ -299,6 +425,7 @@ export const openLibrary: OpenLibrary = async (changed, error) => {
       changed()
     },
     dragStart(id) {
+      if (importing) return
       const start = id === undefined ? undefined : clips.find(item => item.id === id)
       if (id !== undefined && !start) return
       const mode: 'add' | 'remove' = start && selection.has(start.id) ? 'remove' : 'add'
@@ -331,7 +458,7 @@ export const openLibrary: OpenLibrary = async (changed, error) => {
     },
     forSource(id) {
       return clips.filter(clip => clip.source.id === id && clip.state !== 'pending')
-        .sort((a, b) => a.page - b.page || a.order - b.order)
+        .sort((a, b) => a.page - b.page || compareClips(a, b))
     },
     async read(id, kind) {
       return unsaved.get(id)?.[kind] ?? readImage(id, kind)
@@ -340,18 +467,20 @@ export const openLibrary: OpenLibrary = async (changed, error) => {
       return handles.get(id)
     },
     remember(source, handle) {
+      if (importing || !sources.includes(source)) return
       handles.set(source.id, handle)
       if (clips.some(clip => clip.source.id === source.id && clip.state === 'saved')) {
         pendingHandles.delete(source.id)
-        void saveHandle(source.id, handle).catch(() => {})
+        enqueueWrite(() => saveHandle(source, handle).catch(() => {}))
       } else {
         pendingHandles.add(source.id)
       }
     },
     forget(id) {
+      if (importing) return
       handles.delete(id)
       pendingHandles.delete(id)
-      void removeHandle(id).catch(() => {})
+      if (initial) enqueueWrite(() => removeHandle(id).catch(() => {}))
     },
   }
 }

@@ -16,6 +16,8 @@ dist/
 *.ppt
 *.pptx
 *.zip
+*.tidesnip
+.wrangler/
 *.png
 *.jpg
 *.jpeg

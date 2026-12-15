@@ -73,6 +73,34 @@ export interface Library {
 }
 export type OpenLibrary = (changed: () => void, error: (message: string) => void) => Promise<Library>
 
+/** Portable data has no local handles, history, visibility or selection state. */
+export type BackupClip = Omit<Clip, 'source' | 'state'> & {
+  sourceId: string
+  png: Blob
+  thumbnail: Blob
+}
+export interface LibrarySnapshot {
+  sources: Source[]
+  clips: BackupClip[] // oldest first
+}
+export interface PortableLibrary extends Library {
+  readonly readable: boolean
+  /** Includes pending writes and images that exist only in this tab. */
+  readonly dirty: boolean
+  snapshot(): Promise<LibrarySnapshot>
+  importSnapshot(data: LibrarySnapshot): Promise<void>
+}
+
+export interface OfflineUI {
+  status(message: string): void
+  /** Only show an action when the corresponding operation is available. */
+  install(run?: () => Promise<void>): void
+  retry(run?: () => Promise<void>): void
+  update(run?: () => Promise<void>): void
+  /** Recheck immediately before applying a user-requested update. */
+  canRefresh(): boolean
+}
+
 export interface Output {
   /** Returns the PNG for a manual download only if clipboard access fails. */
   copyLongImage(clips: readonly Clip[], read: ReadImage): Promise<Blob | null>
