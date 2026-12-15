@@ -1,10 +1,14 @@
-import { cpSync, rmSync } from 'node:fs'
+import { cpSync, readFileSync, rmSync } from 'node:fs'
 import { defineConfig, type UserConfig } from 'vite'
 import { prepareFonts } from './build/fonts.ts'
 import { writeOffline } from './build/offline.ts'
+import { writeSamples } from './build/samples.ts'
 
 const local = { host: 'localhost', port: 4173, strictPort: true }
 const publicDir = 'node_modules/.tidesnip-assets'
+// Shown as "v0.1 公测" in the sidebar and on the welcome screen.
+const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
+const versionLabel = 'v' + version.split('.').slice(0, 2).join('.')
 
 export default defineConfig(async ({ isPreview }): Promise<UserConfig> => {
   // Keep the PDF resources out of the module graph and the first page load.
@@ -18,6 +22,7 @@ export default defineConfig(async ({ isPreview }): Promise<UserConfig> => {
       })
     }
     await prepareFonts(publicDir)
+    await writeSamples(publicDir)
     cpSync('LICENSE', `${publicDir}/LICENSE.txt`)
     cpSync('THIRD_PARTY_NOTICES.md', `${publicDir}/THIRD_PARTY_NOTICES.md`)
     cpSync('node_modules/fflate/LICENSE', `${publicDir}/licenses/fflate.txt`)
@@ -26,6 +31,9 @@ export default defineConfig(async ({ isPreview }): Promise<UserConfig> => {
   return {
     publicDir, server: local, preview: local, build: { target: 'esnext' },
     plugins: [{
+      name: 'tidesnip-version',
+      transformIndexHtml: { order: 'pre', handler: html => html.replaceAll('__TIDESNIP_VERSION__', versionLabel) },
+    }, {
       name: 'tidesnip-static',
       apply: 'build',
       transformIndexHtml(html) {

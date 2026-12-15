@@ -36,6 +36,8 @@ const headers = `/*
   Content-Type: text/plain; charset=utf-8
 /licenses/*.tar.gz
   Content-Type: application/gzip
+/samples/*.pdf
+  Content-Type: application/pdf
 `
 
 async function writeManifest(outDir: string) {
@@ -59,6 +61,7 @@ async function staticFiles(outDir: string) {
     'index.html', 'manifest.webmanifest', 'icon-192.svg', 'icon-512.svg',
     'LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'licenses/fflate.txt', 'licenses/vite.md',
     'licenses/fonts.sha256', 'licenses/fonts-liberation_1.07.4.orig.tar.gz', 'pdfjs/LICENSE',
+    'samples/tide-guide.pdf', 'samples/north-cove.pdf',
   ])
   for (const folder of ['cmaps', 'iccs', 'standard_fonts', 'wasm']) {
     for (const name of await readdir(join('node_modules/pdfjs-dist', folder))) {

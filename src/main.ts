@@ -4,14 +4,19 @@ import { copyLongImage, download, exportZip } from './output'
 import { cardList, el, notice, returnHint, showBook } from './view'
 import { libraryTools } from './beta'
 import { startOffline } from './offline'
+import { fetchSample, otherSample, sampleByName, samples, type Sample } from './samples'
 
 const scroller = el<HTMLElement>('reader')
 const tools = el<HTMLDialogElement>('library-tools')
 const picker = el<HTMLInputElement>('file')
 const pageBox = el<HTMLInputElement>('page')
-let book: { reader: Reader; source: Source } | undefined
+const sampleFiles = new WeakMap<File, Sample>()
+const fetchingSampleNotice = '正在取回示例 PDF…'
+const sampleFetchError = '无法取回示例 PDF，请检查网络后重试'
+let book: { reader: Reader; source: Source; sample?: Sample } | undefined
 let target: Clip | undefined
 let reopening = 0
+let fetchingNoticeTicket = 0
 let readerModule: Promise<typeof import('./reader')> | undefined
 let changing = false
 let capturing = false
@@ -43,13 +48,27 @@ const renderCards = cardList(library, {
   jump(clip) {
     if (changing) return
     if (clip.source.id === book?.source.id) {
+      ++reopening
+      clearFetchNotice()
       setTarget()
       book.reader.goTo(clip.page, clip.rect)
       return
     }
     const handle = library.handleFor(clip.source.id)
-    setTarget(clip, !!handle)
-    if (handle) void reopen(clip, handle)
+    if (handle) {
+      clearFetchNotice()
+      setTarget(clip, true)
+      void reopen(clip, handle)
+      return
+    }
+    const sample = sampleByName(clip.source.name)
+    if (sample) {
+      void reopenSample(clip, sample)
+      return
+    }
+    ++reopening
+    clearFetchNotice()
+    setTarget(clip)
   },
   async save(clip, png) {
     try {
@@ -96,6 +115,75 @@ async function reopen(clip: Clip, handle: FileSystemFileHandle) {
   if (stale()) return
   setTarget(clip)
   notice(reason)
+}
+
+function clearFetchNotice(ticket?: number) {
+  if (!fetchingNoticeTicket || (ticket !== undefined && fetchingNoticeTicket !== ticket)) return
+  fetchingNoticeTicket = 0
+  const status = el<HTMLElement>('status')
+  if (!status.hidden && status.querySelector('span')?.textContent === fetchingSampleNotice) notice()
+}
+
+async function reopenSample(clip: Clip, sample: Sample) {
+  const ticket = ++reopening
+  clearFetchNotice()
+  setTarget()
+  warm()
+  const stale = () => ticket !== reopening || !library.clips.includes(clip) || tools.open || changing
+  let file: File
+  const slow = window.setTimeout(() => {
+    if (stale()) return
+    fetchingNoticeTicket = ticket
+    notice(fetchingSampleNotice, undefined, true)
+  }, 400)
+  try {
+    file = await fetchSample(sample)
+  } catch {
+    if (stale()) return clearFetchNotice(ticket)
+    fetchingNoticeTicket = 0
+    setTarget(clip)
+    notice(sampleFetchError)
+    return
+  } finally {
+    window.clearTimeout(slow)
+  }
+  if (stale()) return clearFetchNotice(ticket)
+  fetchingNoticeTicket = 0
+  sampleFiles.set(file, sample)
+  target = clip
+  await changeBook(file)
+  // The fetched sample no longer matches (e.g. a local file with the same name).
+  if (target === clip) setTarget(clip)
+}
+
+async function openSample(sample: Sample) {
+  if (tools.open || changing) return
+  const ticket = ++reopening
+  clearFetchNotice()
+  changing = true
+  book?.reader.setCapture(false)
+  warm()
+  let file: File
+  const slow = window.setTimeout(() => {
+    if (tools.open) return
+    fetchingNoticeTicket = ticket
+    notice(fetchingSampleNotice, undefined, true)
+  }, 400)
+  try {
+    file = await fetchSample(sample)
+  } catch {
+    fetchingNoticeTicket = 0
+    notice(sampleFetchError)
+    return
+  } finally {
+    window.clearTimeout(slow)
+    changing = false
+    book?.reader.setCapture(capturing)
+  }
+  if (tools.open) return clearFetchNotice(ticket)
+  fetchingNoticeTicket = 0
+  sampleFiles.set(file, sample)
+  await changeBook(file)
 }
 
 function loadReader() {
@@ -155,6 +243,8 @@ async function changeBook(file?: File, handle?: PendingHandle) {
   if (file && !/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
     return notice('请选择 PDF 文件')
   }
+  ++reopening
+  clearFetchNotice()
   changing = true
   book?.reader.setCapture(false)
   let candidate: Reader | undefined
@@ -190,10 +280,11 @@ async function changeBook(file?: File, handle?: PendingHandle) {
     if (wanted && wanted.id !== source.id) throw new Error('无法唯一匹配摘录来源，请检查原文件')
     const located = await handle
     await book?.reader.destroy()
-    book = { reader, source }
+    const sample = sampleFiles.get(file)
+    book = { reader, source, sample }
     if (located) library.remember(source, located)
     editingPage = false
-    showBook(source)
+    showBook(source, sample ? otherSample(sample).name : undefined)
     reader.mount(scroller)
     candidate = undefined
     if (target) reader.goTo(target.page, target.rect)
@@ -248,7 +339,13 @@ for (const id of ['open', 'replace', 'locate']) {
   el(id).onclick = () => void pick()
   el(id).onpointerenter = warm
 }
-el('cancel').onclick = () => { setTarget(); notice() }
+const trySample = el('try-sample')
+trySample.onclick = () => void openSample(samples[0])
+trySample.onpointerenter = warm
+el('sample-switch').onclick = () => {
+  if (book?.sample) void openSample(otherSample(book.sample))
+}
+el('cancel').onclick = () => { ++reopening; fetchingNoticeTicket = 0; setTarget(); notice() }
 el('close').onclick = () => changeBook()
 document.ondragover = event => {
   event.preventDefault()

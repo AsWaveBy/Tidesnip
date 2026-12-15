@@ -17,13 +17,16 @@ export function notice(message = '', action?: { label: string; run(): void }, st
   if (message && !action && !sticky) timeout = window.setTimeout(() => notice(), 4500)
 }
 
-export function showBook(source?: Source) {
+export function showBook(source?: Source, nextSample?: string) {
   el('welcome').hidden = !!source
   for (const id of ['files', 'controls', 'reader']) el(id).hidden = !source
   const title = el('filename')
   title.textContent = source ? `${source.code} · ${source.name}` : '阅读区'
   title.title = title.textContent
   el('pages').textContent = source ? `/ ${source.pages}` : ''
+  const toggle = el('sample-switch')
+  toggle.hidden = !source || !nextSample
+  toggle.title = nextSample ? `打开示例「${nextSample}」` : ''
 }
 
 export function returnHint(clip?: Clip, remembered = false) {

@@ -19,6 +19,8 @@
       <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
       <symbol id="glass" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></symbol>
       <symbol id="sheet" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4"/></symbol>
+      <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></symbol>
+      <symbol id="swap" viewBox="0 0 24 24"><path d="M7 7h11m-3-3 3 3-3 3M17 17H6m3 3-3-3 3-3"/></symbol>
     </svg>
     <aside aria-label="摘录栏">
       <header class="brand">
@@ -41,12 +43,15 @@
         </div>
       </section>
       <footer>
-        <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></svg><span id="storage-note">摘录仅存此浏览器</span></div>
-        <div>
+        <button type="button" class="privacy-badge" popovertarget="privacy-note"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg><span id="storage-note">文件只在本机处理，不会上传</span></button>
+        <div class="footer-actions">
           <button id="manage" aria-haspopup="dialog">备份与恢复</button>
           <button id="offline-entry" aria-haspopup="dialog" hidden>离线使用</button>
           <a href="mailto:hello@aswaveby.com" title="请勿附上文件或摘录">反馈</a>
         </div>
+        <nav class="site-links" aria-label="站点信息">
+          <a href="https://aswaveby.com/zh/" target="_blank" rel="noopener">官网</a><span class="sep" aria-hidden="true">·</span><a href="https://aswaveby.com/zh/privacy/#tidesnip" target="_blank" rel="noopener">隐私</a><span class="sep" aria-hidden="true">·</span><a href="https://aswaveby.com/zh/terms/#tidesnip" target="_blank" rel="noopener">条款</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/AsWaveBy/Tidesnip" target="_blank" rel="noopener">GitHub</a><span class="sep" aria-hidden="true">·</span><span>__TIDESNIP_VERSION__ 公测</span>
+        </nav>
       </footer>
     </aside>
     <main>
@@ -64,6 +69,7 @@
           <span class="divider"></span>
           <button id="snip" aria-pressed="false" aria-keyshortcuts="S" title="连续框选 (S)，按 Esc 退出"><svg class="icon"><use href="#crop"/></svg>框选<kbd>S</kbd></button>
         </div>
+        <button id="sample-switch" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#swap"/></svg><span>换另一份示例</span></button>
         <div id="files" hidden>
           <button id="all" title="导出本书全部摘录为 Markdown 和图片 ZIP" aria-label="导出本书摘录"><svg class="icon"><use href="#save"/></svg><span>导出本书</span></button>
           <button id="replace" title="打开另一份 PDF" aria-label="换文件"><svg class="icon"><use href="#folder"/></svg><span>换文件</span></button>
@@ -84,9 +90,16 @@
           </svg>
           <h2>拖入 PDF 开始阅读</h2>
           <p>框选多处内容，带着页码一次贴走</p>
-          <button id="open" class="primary"><svg class="icon"><use href="#folder"/></svg>选择 PDF 文件</button>
-          <small>PDF 和摘录不会上传。清除网站数据前，请先备份摘录库。</small>
+          <p class="lang-note" lang="en">Interface in Simplified Chinese</p>
+          <div class="welcome-actions">
+            <button id="open" class="primary"><svg class="icon"><use href="#folder"/></svg>选择 PDF 文件</button>
+            <button id="try-sample" type="button">用示例 PDF 试试</button>
+          </div>
+          <button type="button" class="privacy-badge" popovertarget="privacy-note"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg><span>文件只在本机处理，不会上传</span></button>
         </div>
+        <nav class="site-links welcome-links" aria-label="站点信息">
+          <span>© 2026 ASWAVEBY LLC</span><span class="sep" aria-hidden="true">·</span><a href="https://aswaveby.com/zh/" target="_blank" rel="noopener">Aswaveby 官网</a><span class="sep" aria-hidden="true">·</span><a href="https://aswaveby.com/zh/privacy/#tidesnip" target="_blank" rel="noopener">隐私说明</a><span class="sep" aria-hidden="true">·</span><a href="https://aswaveby.com/zh/terms/#tidesnip" target="_blank" rel="noopener">使用条款</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/AsWaveBy/Tidesnip" target="_blank" rel="noopener">GitHub</a><span class="sep" aria-hidden="true">·</span><span>__TIDESNIP_VERSION__ 公测</span>
+        </nav>
       </section>
       <div id="reader" tabindex="0" aria-label="PDF 原文" hidden></div>
       <div id="status" role="status" hidden><span></span><button id="action" hidden></button><button id="dismiss" aria-label="关闭提示"><svg class="icon"><use href="#cross"/></svg></button></div>
@@ -141,5 +154,18 @@
       <div><strong></strong><button id="save-image">下载原图</button><button id="hide-image" aria-label="关闭预览"><svg class="icon"><use href="#cross"/></svg></button></div>
       <img alt="清晰摘录">
     </dialog>
+    <div id="privacy-note" popover aria-labelledby="privacy-note-title">
+      <div class="popover-head">
+        <h2 id="privacy-note-title">文件只在本机处理，不会上传</h2>
+        <button type="button" class="popover-close" popovertarget="privacy-note" popovertargetaction="hide" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#cross"/></svg></button>
+      </div>
+      <ul>
+        <li>PDF 在这个浏览器里打开和处理，不会上传。</li>
+        <li>摘录和缩略图存在这个浏览器、这个网址的本地数据库（IndexedDB）里。清除网站数据会一起删掉，请先在「备份与恢复」里备份。</li>
+        <li>备份文件（.tidesnip）含文件名和摘录图片，不含 PDF 原件和文件访问权限。</li>
+        <li>网页只向本站请求自身的静态文件，托管方能看到访问记录。</li>
+      </ul>
+      <p class="popover-foot"><a href="https://aswaveby.com/zh/privacy/#tidesnip" target="_blank" rel="noopener">隐私说明</a></p>
+    </div>
   </body>
 </html>

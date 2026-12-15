@@ -8,14 +8,17 @@ English · [简体中文](./README.zh-CN.md)
 
 Your PDFs, clips and backups stay on your device. The browser requests static files from this site to load the app, prepare offline access and check for updates. The hosting provider can see these visits.
 
-![Tidesnip showing two selected clips in the sidebar and the tide observations in the reader](./assets/workspace.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="./assets/workspace.png">
+  <img src="./assets/demo.gif" width="1060" alt="Tidesnip opens sample PDF A, clips the tidal range formula on page 2, switches to sample PDF B to clip the high and low tide readings on page 1, checks both cards in order and copies them as one combined image.">
+</picture>
 
 ## Two PDFs, one paste
 
 What was the tidal range? We made two sample handouts for this example, one with the formula and one with the measurements. You can follow along with your own PDFs.
 
-1. **Clip the formula.** Drop PDF A into the reader, go to page 2, press `S` and drag a box around the formula. Release to add a card to the sidebar.
-2. **Switch PDFs.** Drop in PDF B and drag around the high and low tide readings on page 1. The first card stays in the sidebar. Keep clipping or press `Esc` to stop.
+1. **Clip the formula.** Click **用示例 PDF 试试** (Try the sample PDFs) to open handout A, go to page 2, press `S` and drag a box around the formula. Release to add a card to the sidebar.
+2. **Switch PDFs.** Click **换另一份示例** (Switch sample) to open handout B and drag around the high and low tide readings on page 1. The first card stays in the sidebar. Keep clipping or press `Esc` to stop.
 3. **Choose the order.** Check A, then B. Click **复制长图** (Copy image) and press `Ctrl+V` once in a note that accepts images.
 
 Now you can work out the tidal range from a single image. Subtract low tide from high tide to get **4.8 m − 1.2 m = 3.6 m**. Each label shows the source letter and PDF page number, which may differ from the printed page number.
