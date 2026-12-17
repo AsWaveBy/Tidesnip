@@ -1,6 +1,7 @@
 // Static interface text for index.html, applied by i18n.ts through data-i18n* attributes.
 const zh = {
   pageTitle: 'Tidesnip · PDF 摘录',
+  pageDescription: '在浏览器里从几份 PDF 框选摘录，拼成一张带出处和页码的长图。ASWAVEBY LLC 运营的免费公测，文件只在本机处理，不会上传。',
   sidebarLabel: '摘录栏',
   beta: '公测',
   snipsHeading: '摘录',
@@ -94,6 +95,7 @@ export const uiText: { zh: typeof zh; en: Record<keyof typeof zh, string> } = {
   zh,
   en: {
     pageTitle: 'Tidesnip · PDF snips',
+    pageDescription: 'Snip passages from several PDFs in your browser and paste one image labeled with sources and page numbers. Free local-only beta operated by ASWAVEBY LLC — nothing is uploaded.',
     sidebarLabel: 'Snips',
     beta: 'beta',
     snipsHeading: 'Snips',
