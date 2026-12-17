@@ -95,6 +95,7 @@ onLang(() => {
 interface CardActions {
   jump(clip: Clip): void
   save(clip: Clip, png?: Blob): void
+  dragEnd?(): void
 }
 
 export function cardList(library: Library, actions: CardActions) {
@@ -371,6 +372,7 @@ export function cardList(library: Library, actions: CardActions) {
     if (!drag) return
     const current = drag
     drag = undefined
+    delete list.dataset.dragging
     marquee.hidden = true
     stopScroll()
     restoreUserSelect()
@@ -378,6 +380,7 @@ export function cardList(library: Library, actions: CardActions) {
     if (current.phase === 'dragging') {
       library.dragEnd(false)
       syncSelectionBar()
+      actions.dragEnd?.()
       swallowClick()
     } else if (current.phase === 'cancelled') {
       swallowClick()
@@ -387,6 +390,7 @@ export function cardList(library: Library, actions: CardActions) {
   function cancelDrag() {
     if (drag?.phase !== 'dragging') return
     drag.phase = 'cancelled'
+    delete list.dataset.dragging
     marquee.hidden = true
     stopScroll()
     library.dragEnd(true)
@@ -436,6 +440,7 @@ export function cardList(library: Library, actions: CardActions) {
     if (drag.phase === 'pending') {
       if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < dragThreshold) return
       drag.phase = 'dragging'
+      list.dataset.dragging = '1'
       lockUserSelect()
       window.getSelection()?.removeAllRanges()
       try { list.setPointerCapture(drag.pointerId) } catch {}
@@ -502,8 +507,13 @@ export function cardList(library: Library, actions: CardActions) {
     }
     const order = new Map(selected.map((clip, i) => [clip.id, i + 1]))
     let prev: Element = marquee
+    let latestPending: HTMLElement | undefined
     for (const clip of clips) {
-      const node = nodes.get(clip.id) ?? add(clip, prev)
+      let node = nodes.get(clip.id)
+      if (!node) {
+        node = add(clip, prev)
+        if (clip.state === 'pending') latestPending = node
+      }
       prev = node
       const position = order.get(clip.id)
       node.querySelector('input')!.checked = !!position
@@ -516,8 +526,18 @@ export function cardList(library: Library, actions: CardActions) {
       node.querySelector<HTMLButtonElement>('.preview')!.disabled = clip.state === 'pending'
       if (visible.has(node)) void load(node)
     }
-    el('undo').hidden = !library.canUndo
+    if (latestPending) {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      latestPending.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' })
+    }
+    const undoButton = el('undo')
+    undoButton.hidden = !library.canUndo
+    undoButton.classList.toggle('has-pending', library.pendingDeletions > 0)
+    el('redo').hidden = !library.canRedo
     el('count').textContent = String(clips.length)
+    const badge = el<HTMLElement>('sidebar-badge')
+    badge.textContent = String(clips.length)
+    badge.hidden = !clips.length
     el('empty-list').hidden = !!clips.length
     syncSelectionBar()
     el('chosen').textContent = text().chosen(selected.length)

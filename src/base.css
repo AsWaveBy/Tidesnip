@@ -1,5 +1,5 @@
 :root {
-  font: 14px/1.5 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
   font-variant-numeric: tabular-nums;
   /* Aswaveby light palette; values follow the brand color spec. */
   --ink: #05206c;
@@ -19,6 +19,8 @@
   --hover: #e8edf3;
   --warning: #8a5619;
   --warning-soft: #fff0d7;
+  --danger: #b42318;
+  --danger-hover: #912018;
   color: var(--ink);
   background: var(--desk);
   accent-color: var(--brand);
@@ -48,6 +50,8 @@ button:enabled:active { background: var(--brand-soft); }
 button:disabled { opacity: .45; cursor: default; }
 button.primary, button[aria-pressed="true"] { background: var(--brand); color: white; }
 button.primary:enabled:hover, button[aria-pressed="true"]:enabled:hover { background: var(--brand-hover); }
+button.danger { background: var(--danger); color: white; }
+button.danger:enabled:hover { background: var(--danger-hover); }
 svg { flex: none; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 ::selection { color: var(--ink); background: var(--brand-soft-hover); }

@@ -141,7 +141,7 @@ export function libraryTools(library: PortableLibrary, actions: Actions): Offlin
     if (actions.busy()) return report(text().busy, true)
     if (library.clips.length) return report(text().restoreHasClips, true)
     if (actions.hasBook()) return report(text().restoreHasBook, true)
-    if (library.dirty || library.canUndo) return report(text().restorePending, true)
+    if (library.dirty || library.canUndo || library.canRedo) return report(text().restorePending, true)
     picker.click()
   }
   picker.onchange = () => {
@@ -152,7 +152,7 @@ export function libraryTools(library: PortableLibrary, actions: Actions): Offlin
   picker.oncancel = () => report(text().restoreCancelled)
 
   window.addEventListener('beforeunload', event => {
-    if (working || library.dirty) {
+    if (working || library.dirty || library.pendingDeletions > 0) {
       event.preventDefault()
       event.returnValue = true
     }

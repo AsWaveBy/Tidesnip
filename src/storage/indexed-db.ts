@@ -255,9 +255,9 @@ export function save(clip: Clip, images: Images, signal: AbortSignal, saved: Rea
   }, signal)
 }
 
-export function remove(clip: Clip) {
+export function remove(clip: Clip, hidden = false) {
   return withRows('readwrite', (tx, sources, rows) => {
-    checkClip(rows.find(row => row.id === clip.id), clip)
+    checkClip(rows.find(row => row.id === clip.id), clip, hidden)
     const id = clip.source.id
     if (!sameSource(sources.find(source => source.id === id), clip.source)) throw new LibraryConflict()
     deleteClip(tx, clip.id)

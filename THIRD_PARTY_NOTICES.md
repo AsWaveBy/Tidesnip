@@ -1,6 +1,6 @@
 # Third-party notices
 
-Tidesnip's original code is available under the MIT License, copyright (c) 2026 Hixz12.
+Tidesnip's original code is available under the MIT License, copyright (c) 2026 ASWAVEBY LLC.
 See `LICENSE` in the source tree or `LICENSE.txt` in the web build.
 The license grants no trademark rights in the Tidesnip or Aswaveby names or logos.
 Third-party components retain their own licenses and notices.

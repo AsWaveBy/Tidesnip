@@ -20,12 +20,16 @@ export interface ReaderEvents {
   capture(location: Location, render: RenderClip): void
   error(message: string): void
 }
+export interface OutlineItem { id: number; title: string; level: number }
 export interface Reader {
   identity: Identity
   mount(scroller: HTMLElement): void
   setCapture(active: boolean): void
   goTo(page: number, highlight?: Rect): void
   zoomTo(percent: number): void
+  fitWidth(): void
+  outline(): Promise<readonly OutlineItem[]>
+  goToOutline(id: number): Promise<void>
   destroy(): Promise<void>
 }
 export type OpenReader = (file: File, events: ReaderEvents) => Promise<Reader>
@@ -48,10 +52,15 @@ export interface Library {
   readonly clips: readonly Clip[] // oldest first
   readonly selected: readonly Clip[] // in selection order
   readonly canUndo: boolean // a capture or deletion from this session is left to undo
+  readonly canRedo: boolean // an undone capture or deletion from this session is left to redo
+  /** Number of session-hidden clips awaiting cleanup or still recoverable via undo/redo. */
+  readonly pendingDeletions: number
   sourceFor(identity: Identity): Source // reuse unique match, never guess on ambiguity
   capture(source: Source, location: Location, render: RenderClip): void
   /** Undoes the latest capture or deletion of this session, newest first. Ignored while dragging. */
   undo(): void
+  /** Redoes the latest undone capture or deletion of this session. Ignored while dragging. */
+  redo(): void
   /** Hides the selected clips that are not generating or saving. Undefined if none or while dragging. */
   removeSelected(): Removal | undefined
   retry(id: string): void
@@ -64,6 +73,8 @@ export interface Library {
   /** Ends the active drag session; restores pre-drag selection and anchor if cancelled. */
   dragEnd(cancel: boolean): void
   clearSelection(): void
+  /** Restores selection order from clip IDs, skipping missing or pending clips. */
+  restoreSelection(ids: readonly string[]): void
   forSource(id: string): Clip[] // ready clips in page order
   read: ReadImage
   handleFor(sourceId: string): FileSystemFileHandle | undefined // preloaded at startup
@@ -104,8 +115,10 @@ export interface OfflineUI {
 }
 
 export interface Output {
+  /** Renders the combined long image PNG without touching the clipboard. */
+  renderLongImage(clips: readonly Clip[], read: ReadImage): Promise<Blob>
   /** Returns the PNG for a manual download only if clipboard access fails. */
   copyLongImage(clips: readonly Clip[], read: ReadImage): Promise<Blob | null>
-  exportZip(clips: readonly Clip[], read: ReadImage): Promise<void>
+  exportZip(clips: readonly Clip[], read: ReadImage, filename?: string): Promise<void>
   download(blob: Blob, filename: string): void
 }

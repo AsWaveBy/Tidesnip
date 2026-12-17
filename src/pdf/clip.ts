@@ -102,7 +102,14 @@ export function selection(stage: HTMLElement, capture: (page: number, box: Rect)
   }
 
   stage.onpointerdown = event => {
-    if (!stage.classList.contains('is-capturing') || drag || event.button !== 0 || !event.isPrimary) return
+    if (event.pointerType === 'touch' && !event.isPrimary) {
+      cancel()
+      return
+    }
+    if (
+      !stage.classList.contains('is-capturing') || stage.classList.contains('is-panning') ||
+      drag || event.button !== 0 || !event.isPrimary
+    ) return
     const frame = event.target instanceof HTMLElement && event.target.closest<HTMLElement>('.pdf-page.ready')
     if (!frame) return
     event.preventDefault()

@@ -26,6 +26,14 @@
   cursor: crosshair;
   touch-action: none;
 }
+.pdf-stage.is-panning,
+.pdf-stage.is-panning .pdf-page.ready {
+  cursor: grab;
+}
+.pdf-stage.is-dragging-pan,
+.pdf-stage.is-dragging-pan .pdf-page.ready {
+  cursor: grabbing;
+}
 .pdf-selection, .pdf-highlight {
   position: absolute;
   pointer-events: none;

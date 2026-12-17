@@ -59,6 +59,9 @@ const text = messages({
 
 type RemoveEntry = { kind: 'remove'; clips: Clip[]; release?: () => void }
 type UndoEntry = { kind: 'capture'; clip: Clip } | RemoveEntry
+type RedoCaptureEntry = { kind: 'capture'; clip: Clip; images?: Images; release?: () => void }
+type RedoEntry = RedoCaptureEntry | { kind: 'remove'; clips: Clip[] }
+type FailedUndoGroup = { clips: Clip[]; release?: () => void }
 
 function sourceCode(index: number) {
   let code = ''
@@ -85,6 +88,7 @@ export async function openLibrary(changed: () => void, error: (message: string) 
   let restoredCodes = new Set(sources.map(source => source.code))
   let nextCode = 0
   const history: UndoEntry[] = []
+  const redoStack: RedoEntry[] = []
   const selection = new Map<string, Clip>()
   let anchor: Clip | undefined
   let drag: {
@@ -98,7 +102,7 @@ export async function openLibrary(changed: () => void, error: (message: string) 
   let queue = Promise.resolve()
   let writes = Promise.resolve()
   let importing = false
-  const failedUndo = new Map<Clip, RemoveEntry>()
+  const failedUndo = new Map<Clip, FailedUndoGroup>()
   let captureLock: Promise<() => void> | undefined
 
   function track(task: Promise<void>) {
@@ -199,6 +203,63 @@ export async function openLibrary(changed: () => void, error: (message: string) 
     const nextAnchor = boxed.at(-1)
       ?? (drag.snapshotAnchor && live.has(drag.snapshotAnchor) ? drag.snapshotAnchor : undefined)
     applySelection(next, nextAnchor)
+  }
+
+  function clearRedo() {
+    if (!redoStack.length) return
+    const dropped = redoStack.splice(0)
+    for (const entry of dropped) {
+      if (entry.kind === 'capture' && entry.clip.state === 'saved') {
+        enqueueWrite(async () => {
+          if (entry.release) {
+            try {
+              await remove(entry.clip, true)
+              if (handles.has(entry.clip.source.id)) pendingHandles.add(entry.clip.source.id)
+            } catch {
+              // Row remains hidden and will be purged on a later startup once the lock releases.
+            } finally {
+              entry.release?.()
+              entry.release = undefined
+            }
+          } else {
+            await erase(entry.clip)
+          }
+        })
+      }
+    }
+  }
+
+  function hideClips(picked: Clip[]): RemoveEntry {
+    const removed = new Set(picked)
+    let write = 0
+    for (let i = 0; i < clips.length; i++) {
+      if (!removed.has(clips[i])) clips[write++] = clips[i]
+    }
+    clips.length = write
+    for (const clip of picked) selection.delete(clip.id)
+    if (anchor && removed.has(anchor)) anchor = undefined
+    const entry: RemoveEntry = { kind: 'remove', clips: picked }
+    history.push(entry)
+    changed()
+    const stored = picked.filter(clip => clip.state === 'saved')
+    if (stored.length) {
+      enqueueWrite(async () => {
+        try {
+          entry.release = await protectChanges('undo')
+          await setHidden(stored, true)
+          for (const clip of stored) saved.delete(clip)
+        } catch (cause) {
+          entry.release?.()
+          entry.release = undefined
+          const index = history.indexOf(entry)
+          if (index === -1) return
+          history.splice(index, 1)
+          restoreRemoved(entry)
+          error(cause instanceof LibraryConflict ? cause.message : text().removeFailed)
+        }
+      })
+    }
+    return entry
   }
 
   function restoreRemoved(entry: RemoveEntry) {
@@ -311,7 +372,7 @@ export async function openLibrary(changed: () => void, error: (message: string) 
       if (importing || pending.size || drag) throw new Error(text().importBusy)
       if (unsaved.size || failedUndo.size) throw new Error(text().importUnsaved)
       if (clips.length) throw new Error(text().importNotEmpty)
-      if (history.length) throw new Error(text().importHasUndo)
+      if (history.length || redoStack.length) throw new Error(text().importHasUndo)
       if (!data.clips.length) throw new Error(text().importEmptyBackup)
 
       // Fresh local keys keep undo and file handles in older tabs from
@@ -352,6 +413,17 @@ export async function openLibrary(changed: () => void, error: (message: string) 
     },
     get selected() { return [...selection.values()] },
     get canUndo() { return history.length > 0 },
+    get canRedo() { return redoStack.length > 0 },
+    get pendingDeletions() {
+      let total = 0
+      for (const entry of history) {
+        if (entry.kind === 'remove') total += entry.clips.length
+      }
+      for (const entry of redoStack) {
+        if (entry.kind === 'capture' && entry.clip.state === 'saved') total++
+      }
+      return total
+    },
     sourceFor({ name, size, pages, fingerprint }) {
       if (importing) throw new Error(text().openWhileImporting)
       const matches = sources.filter(source =>
@@ -366,6 +438,7 @@ export async function openLibrary(changed: () => void, error: (message: string) 
     },
     capture(source, { page, rect }, render) {
       if (importing || !sources.includes(source)) return error(text().captureAfterImport)
+      clearRedo()
       const clip: Clip = {
         id: crypto.randomUUID(), source, page, rect, order: nextOrder++,
         width: 0, height: 0, state: 'pending',
@@ -381,47 +454,88 @@ export async function openLibrary(changed: () => void, error: (message: string) 
       if (!entry) return
       if (entry.kind === 'capture') {
         const { clip } = entry
-        jobs.get(clip.id)?.abort()
-        discard(clip)
-        if (clip.state === 'saved') enqueueWrite(() => erase(clip))
+        if (clip.state === 'pending' || jobs.has(clip.id)) {
+          jobs.get(clip.id)?.abort()
+          discard(clip)
+          if (clip.state === 'saved') enqueueWrite(() => erase(clip))
+        } else if (clip.state === 'saved') {
+          discard(clip)
+          const redoEntry: RedoCaptureEntry = { kind: 'capture', clip }
+          redoStack.push(redoEntry)
+          enqueueWrite(async () => {
+            try {
+              redoEntry.release = await protectChanges('undo')
+              await setHidden([clip], true)
+              saved.delete(clip)
+            } catch (cause) {
+              redoEntry.release?.()
+              redoEntry.release = undefined
+              const index = redoStack.indexOf(redoEntry)
+              if (index === -1) return
+              redoStack.splice(index, 1)
+              clips.push(clip)
+              clips.sort(compareClips)
+              history.push({ kind: 'capture', clip })
+              changed()
+              error(cause instanceof LibraryConflict ? cause.message : text().eraseFailed)
+            }
+          })
+        } else {
+          const images = unsaved.get(clip.id)
+          discard(clip)
+          if (images) redoStack.push({ kind: 'capture', clip, images })
+        }
         changed()
       } else {
+        redoStack.push({ kind: 'remove', clips: entry.clips })
         restoreRemoved(entry)
+      }
+    },
+    redo() {
+      if (drag || importing) return
+      const entry = redoStack.pop()
+      if (!entry) return
+      if (entry.kind === 'capture') {
+        const { clip } = entry
+        clips.push(clip)
+        clips.sort(compareClips)
+        history.push({ kind: 'capture', clip })
+        if (clip.state === 'saved') {
+          enqueueWrite(async () => {
+            if (!entry.release) return // The corresponding hide failed.
+            try {
+              await setHidden([clip], false)
+              saved.add(clip)
+              entry.release()
+              entry.release = undefined
+            } catch {
+              failedUndo.set(clip, { clips: [clip], release: entry.release })
+              clip.state = 'unsaved'
+              syncCaptureLock()
+              changed()
+              error(text().undoUnsaved(1))
+            }
+          })
+        } else if (entry.images) {
+          unsaved.set(clip.id, entry.images)
+          syncCaptureLock()
+        }
+        changed()
+      } else {
+        const picked = entry.clips.filter(clip => clips.includes(clip) && clip.state !== 'pending' && !jobs.has(clip.id))
+        if (!picked.length) {
+          changed()
+          return
+        }
+        hideClips(picked)
       }
     },
     removeSelected() {
       if (drag || importing) return undefined
       const picked = [...selection.values()].filter(clip => clip.state !== 'pending' && !jobs.has(clip.id))
       if (!picked.length) return undefined
-      const removed = new Set(picked)
-      let write = 0
-      for (let i = 0; i < clips.length; i++) {
-        if (!removed.has(clips[i])) clips[write++] = clips[i]
-      }
-      clips.length = write
-      for (const clip of picked) selection.delete(clip.id)
-      if (anchor && removed.has(anchor)) anchor = undefined
-      const entry: RemoveEntry = { kind: 'remove', clips: picked }
-      history.push(entry)
-      changed()
-      const stored = picked.filter(clip => clip.state === 'saved')
-      if (stored.length) {
-        enqueueWrite(async () => {
-          try {
-            entry.release = await protectChanges('undo')
-            await setHidden(stored, true)
-            for (const clip of stored) saved.delete(clip)
-          } catch (cause) {
-            entry.release?.()
-            entry.release = undefined
-            const index = history.indexOf(entry)
-            if (index === -1) return
-            history.splice(index, 1)
-            restoreRemoved(entry)
-            error(cause instanceof LibraryConflict ? cause.message : text().removeFailed)
-          }
-        })
-      }
+      clearRedo()
+      const entry = hideClips(picked)
       return {
         count: picked.length,
         restore() {
@@ -429,6 +543,7 @@ export async function openLibrary(changed: () => void, error: (message: string) 
           const index = history.indexOf(entry)
           if (index === -1) return
           history.splice(index, 1)
+          clearRedo()
           restoreRemoved(entry)
         },
       }
@@ -507,6 +622,20 @@ export async function openLibrary(changed: () => void, error: (message: string) 
       selection.clear()
       anchor = undefined
       changed()
+    },
+    restoreSelection(ids) {
+      if (drag || importing) return
+      const byId = new Map(clips.map(clip => [clip.id, clip]))
+      const next: Clip[] = []
+      const seen = new Set<string>()
+      for (const id of ids) {
+        if (seen.has(id)) continue
+        const clip = byId.get(id)
+        if (!clip || clip.state === 'pending') continue
+        seen.add(id)
+        next.push(clip)
+      }
+      applySelection(next, next.at(-1))
     },
     forSource(id) {
       return clips.filter(clip => clip.source.id === id && clip.state !== 'pending')

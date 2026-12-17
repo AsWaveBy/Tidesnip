@@ -4,7 +4,7 @@ English · [简体中文](./README.zh-CN.md)
 
 **Paste clips from several PDFs into your notes as one image. Each clip comes with a source label and page number.**
 
-[Open the free public beta](https://tidesnip.aswaveby.com/) in desktop Edge or Chrome. No account or installation is required. The interface is available in English and Simplified Chinese (switch at the bottom of the sidebar). Tested in desktop Edge and Chrome on Windows; macOS not yet tested.
+[Open the free public beta](https://tidesnip.aswaveby.com/) in desktop Edge or Chrome. No account or installation is required. The interface is available in English and Simplified Chinese (switch at the bottom of the sidebar). Built for desktop Chrome and Edge.
 
 Your PDFs, clips and backups stay on your device. The browser requests static files from this site to load the app, prepare offline access and check for updates. The hosting provider can see these visits.
 

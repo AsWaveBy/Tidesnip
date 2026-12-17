@@ -4,7 +4,7 @@
 
 **从几份 PDF 里框出需要的内容，拼成一张长图，一次贴进笔记。每段都带出处和页码。**
 
-用桌面版 Edge 或 Chrome [打开免费公测版](https://tidesnip.aswaveby.com/)，无需安装或注册。界面支持中文和英文，可在左栏底部切换。已在 Windows 电脑版 Edge / Chrome 测试，macOS 尚未测试。
+用桌面版 Edge 或 Chrome [打开免费公测版](https://tidesnip.aswaveby.com/)，无需安装或注册。界面支持中文和英文，可在左栏底部切换。面向桌面版 Chrome 与 Edge 浏览器。
 
 PDF、摘录和备份都留在你的设备上。网页只向本站请求静态文件，用于打开页面、准备离线使用和检查更新。托管方可以看到这些访问记录。
 

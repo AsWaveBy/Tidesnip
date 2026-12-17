@@ -10,6 +10,8 @@ const text = messages({
   noClips: '没有可输出的摘录。',
   waitPending: '请等摘录生成后再试。',
   clipLabel: (code: string, page: number) => `${code} · PDF 第 ${page} 页`,
+  clipHeader: (code: string, title: string, page: number) =>
+    title ? `${code} · ${title} · PDF 第 ${page} 页` : `${code} · PDF 第 ${page} 页`,
   invalidSize: (label: string) => `${label} 的原图尺寸无效，请重新截取。`,
   tooLarge: '长图尺寸超限。请减少勾选数量，或导出原图 ZIP。',
   sizeMismatch: '原图尺寸与摘录记录不符。',
@@ -24,6 +26,8 @@ const text = messages({
   noClips: 'No snips to export.',
   waitPending: 'Wait for snips to finish generating before exporting.',
   clipLabel: (code: string, page: number) => `${code} · PDF p. ${page}`,
+  clipHeader: (code: string, title: string, page: number) =>
+    title ? `${code} · ${title} · PDF p. ${page}` : `${code} · PDF p. ${page}`,
   invalidSize: (label: string) => `Invalid image size for ${label}. Snip it again.`,
   tooLarge: 'Long image is too large. Select fewer snips or export a ZIP instead.',
   sizeMismatch: 'Image dimensions do not match the saved snip.',
@@ -42,8 +46,39 @@ function snapshot(clips: readonly Clip[]) {
   return [...clips]
 }
 
+export function shortBookTitle(name: string, maxChars = 28): string {
+  const clean = name
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\.pdf$/i, '')
+    .trim()
+  if (!clean || maxChars <= 0) return ''
+  const chars = Array.from(clean)
+  if (chars.length <= maxChars) return clean
+  if (maxChars === 1) return '…'
+  return chars.slice(0, maxChars - 1).join('').trimEnd() + '…'
+}
+
+export function safeFilename(name: string, fallback = 'Tidesnip'): string {
+  const base = name
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, ' ')
+    .trim()
+    .replace(/\.pdf$/i, '')
+    .replace(/[<>:"/\\|?*]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s]+|[.\s]+$/g, '')
+  const sliced = Array.from(base).slice(0, 80).join('').replace(/^[.\s]+|[.\s]+$/g, '')
+  if (!sliced || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(sliced)) return fallback
+  return sliced
+}
+
 function label(clip: Clip, bundle = text()) {
   return bundle.clipLabel(clip.source.code, clip.page)
+}
+
+function headerLabel(clip: Clip, bundle = text()) {
+  return bundle.clipHeader(clip.source.code, shortBookTitle(clip.source.name), clip.page)
 }
 
 function dimensions(clips: Clip[]) {
@@ -86,7 +121,7 @@ async function compose(clips: Clip[], read: ReadImage, width: number, height: nu
     if (!ctx) throw new Error(text().createFailed)
     ctx.fillStyle = '#fff'
     ctx.fillRect(0, 0, width, height)
-    ctx.font = '500 24px "Segoe UI", "Microsoft YaHei UI", sans-serif'
+    ctx.font = '500 24px system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif'
     ctx.textBaseline = 'middle'
 
     let y = 0
@@ -94,7 +129,7 @@ async function compose(clips: Clip[], read: ReadImage, width: number, height: nu
       ctx.fillStyle = '#eef8ff'
       ctx.fillRect(0, y, width, header)
       ctx.fillStyle = '#05206c'
-      ctx.fillText(label(clip, bundle), padding, y + header / 2, width - 2 * padding)
+      ctx.fillText(headerLabel(clip, bundle), padding, y + header / 2, width - 2 * padding)
       await drawClip(ctx, clip, read, y + header + padding)
       y += header + 2 * padding + clip.height
     }
@@ -113,6 +148,13 @@ async function writeClipboard(png: Promise<Blob>) {
   } catch {
     return false
   }
+}
+
+export const renderLongImage: Output['renderLongImage'] = async (clips, read) => {
+  const bundle = text()
+  const batch = snapshot(clips)
+  const { width, height } = dimensions(batch)
+  return compose(batch, read, width, height, bundle)
 }
 
 export const copyLongImage: Output['copyLongImage'] = async (clips, read) => {
@@ -145,7 +187,7 @@ function filenameText(name: string) {
   return `${fence} ${text} ${fence}`
 }
 
-export const exportZip: Output['exportZip'] = async (clips, read) => {
+export const exportZip: Output['exportZip'] = async (clips, read, filename = 'Tidesnip.zip') => {
   const bundle = text()
   const batch = snapshot(clips)
   try {
@@ -175,7 +217,7 @@ export const exportZip: Output['exportZip'] = async (clips, read) => {
     const markdown = [bundle.mdTitle, bundle.mdSources, list.join('\n'), ...sections].join('\n\n')
     add('Tidesnip.md', strToU8(markdown + '\n'))
     zip.end()
-    download(new Blob(parts, { type: 'application/zip' }), 'Tidesnip.zip')
+    download(new Blob(parts, { type: 'application/zip' }), filename || 'Tidesnip.zip')
   } catch (cause) {
     throw new Error(text().zipFailed, { cause })
   }
